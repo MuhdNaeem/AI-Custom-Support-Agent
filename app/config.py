@@ -1,0 +1,31 @@
+"""Application configuration loaded from environment variables."""
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Typed application settings backed by `.env`."""
+
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-4-hydrogen"
+    app_env: str = "development"
+    database_url: str = "sqlite:///./support_agent.db"
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    @property
+    def is_gemini_configured(self) -> bool:
+        key = self.gemini_api_key.strip()
+        return bool(key) and key != "your_gemini_api_key_here"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return a cached Settings instance."""
+    return Settings()
