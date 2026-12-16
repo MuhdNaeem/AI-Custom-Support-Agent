@@ -1,7 +1,7 @@
 """Pydantic request and response schemas."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -105,11 +105,18 @@ class ChatRequest(BaseModel):
     )
 
 
+class ToolCallRecord(BaseModel):
+    name: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    result: dict[str, Any] = Field(default_factory=dict)
+
+
 class ChatResponse(BaseModel):
     conversation_id: str
     reply: str
     model: str
     history_length: int
+    tool_calls: list[ToolCallRecord] = Field(default_factory=list)
 
 
 class ConversationSummary(BaseModel):

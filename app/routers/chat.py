@@ -56,7 +56,11 @@ def chat(
     history = conversation_service.get_messages(db, conversation.id)
 
     try:
-        gemini_reply = gemini_service.generate_support_reply(history)
+        gemini_reply = gemini_service.generate_support_reply(
+            history,
+            db=db,
+            customer_id=conversation.customer_id,
+        )
     except gemini_service.GeminiConfigError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -80,6 +84,7 @@ def chat(
         reply=gemini_reply.text,
         model=gemini_reply.model,
         history_length=len(history) + 1,
+        tool_calls=gemini_reply.tool_calls,
     )
 
 
