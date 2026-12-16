@@ -13,6 +13,13 @@ class Settings(BaseSettings):
     app_env: str = "development"
     database_url: str = "sqlite:///./support_agent.db"
 
+    # Phase 2 — RAG & Vector Store
+    knowledge_base_dir: str = "./data/policies"
+    chroma_persist_dir: str = "./data/chroma"
+    chroma_collection_name: str = "company_policies"
+    embedding_model: str = "all-MiniLM-L6-v2"
+    rag_top_k: int = 4
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

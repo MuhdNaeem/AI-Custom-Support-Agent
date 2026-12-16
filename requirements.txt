@@ -7,6 +7,10 @@ pydantic-settings>=2.6.0
 python-dotenv>=1.0.1
 sqlalchemy>=2.0.36
 
+# Phase 2 — Production-Style RAG
+chromadb>=0.6.0
+sentence-transformers>=3.3.0
+
 # Testing & HTTP client
 httpx>=0.28.0
 pytest>=8.3.0

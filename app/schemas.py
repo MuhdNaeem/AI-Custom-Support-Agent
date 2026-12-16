@@ -137,3 +137,28 @@ class ConversationDetail(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class KnowledgeIngestRequest(BaseModel):
+    reset: bool = Field(
+        default=False,
+        description="When true, drops and rebuilds the ChromaDB collection from scratch.",
+    )
+
+
+class KnowledgeIngestResponse(BaseModel):
+    documents_processed: int
+    chunks_indexed: int
+    collection_name: str
+    embedding_model: str
+    sources: list[str]
+    categories: list[str]
+
+
+class KnowledgeStatsResponse(BaseModel):
+    collection_name: str
+    persist_dir: str
+    embedding_model: str
+    total_chunks: int
+    sources: dict[str, int]
+    categories: dict[str, int]
