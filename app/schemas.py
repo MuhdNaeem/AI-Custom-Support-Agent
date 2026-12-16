@@ -16,6 +16,7 @@ TicketCategory = Literal[
 ]
 TicketPriority = Literal["low", "medium", "high"]
 TicketStatus = Literal["open", "in_progress", "escalated", "resolved"]
+MessageRole = Literal["user", "assistant"]
 
 
 class HealthResponse(BaseModel):
@@ -74,6 +75,57 @@ class TicketRead(BaseModel):
     category: TicketCategory
     priority: TicketPriority
     status: TicketStatus
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class MessageRead(BaseModel):
+    id: int
+    conversation_id: str
+    role: MessageRole
+    content: str
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=4000)
+    conversation_id: str | None = Field(
+        default=None,
+        max_length=36,
+        description="Existing conversation ID to continue; omit to start a new conversation.",
+    )
+    customer_id: str | None = Field(
+        default=None,
+        max_length=32,
+        description="Optional customer ID (e.g. CUST-101) associated with a new conversation.",
+    )
+
+
+class ChatResponse(BaseModel):
+    conversation_id: str
+    reply: str
+    model: str
+    history_length: int
+
+
+class ConversationSummary(BaseModel):
+    id: str
+    customer_id: str | None = None
+    title: str
+    message_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class ConversationDetail(BaseModel):
+    id: str
+    customer_id: str | None = None
+    title: str
+    messages: list[MessageRead]
     created_at: datetime
     updated_at: datetime
 
