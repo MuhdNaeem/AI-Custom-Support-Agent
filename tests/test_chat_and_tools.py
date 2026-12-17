@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from google.genai import types
 from sqlalchemy.orm import Session
 
+from app.agent.classifier import heuristic_classify
 from app.services.tool_executor import execute_tool
 
 
@@ -104,9 +105,12 @@ def test_chat_executes_gemini_function_calls_and_persists_history(
         fourth_round,
     ]
 
-    with patch(
-        "app.services.gemini_service._build_client",
-        return_value=(fake_client, "gemini-4-hydrogen"),
+    with (
+        patch("app.agent.nodes.classify_intent", side_effect=heuristic_classify),
+        patch(
+            "app.services.gemini_service._build_client",
+            return_value=(fake_client, "gemini-4-hydrogen"),
+        ),
     ):
         r1 = client.post(
             "/api/chat",

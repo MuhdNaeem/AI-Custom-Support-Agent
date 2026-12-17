@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 from fastapi.testclient import TestClient
 from google.genai import types
 
+from app.agent.classifier import heuristic_classify
 from app.rag.chunker import chunk_markdown_file
 from app.rag.evaluator import evaluate_retrieval
 from app.rag.ingest import ingest_knowledge_base
@@ -168,9 +169,12 @@ def test_chat_rag_tool_returns_grounded_reply_and_citations(
     )
     fake_client.models.generate_content.side_effect = [tool_request, grounded_answer]
 
-    with patch(
-        "app.services.gemini_service._build_client",
-        return_value=(fake_client, "gemini-4-hydrogen"),
+    with (
+        patch("app.agent.nodes.classify_intent", side_effect=heuristic_classify),
+        patch(
+            "app.services.gemini_service._build_client",
+            return_value=(fake_client, "gemini-4-hydrogen"),
+        ),
     ):
         resp = client.post(
             "/api/chat",

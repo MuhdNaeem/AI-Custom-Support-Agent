@@ -136,6 +136,9 @@ class ChatResponse(BaseModel):
     conversation_id: str
     reply: str
     model: str
+    intent: str = "general_chat"
+    nodes_executed: list[str] = Field(default_factory=list)
+    retry_count: int = 0
     history_length: int
     tool_calls: list[ToolCallRecord] = Field(default_factory=list)
     citations: list[Citation] = Field(default_factory=list)
