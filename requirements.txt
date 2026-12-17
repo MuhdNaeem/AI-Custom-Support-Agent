@@ -11,6 +11,11 @@ sqlalchemy>=2.0.36
 chromadb>=0.6.0
 sentence-transformers>=3.3.0
 
+# Phase 3 — LangGraph Agent Orchestration
+langgraph>=0.3.0
+langchain-core>=0.3.0
+langchain-google-genai>=2.0.0
+
 # Testing & HTTP client
 httpx>=0.28.0
 pytest>=8.3.0

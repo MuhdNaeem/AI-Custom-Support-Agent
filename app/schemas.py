@@ -263,3 +263,23 @@ class RetrievalEvalSummary(BaseModel):
     recall_at_k: float
     mrr: float
     cases: list[RetrievalEvalCaseResult]
+
+
+class IntentClassifyRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=4000)
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {"message": "I want to cancel my order ORD-1024"}
+            ]
+        }
+    )
+
+
+class IntentClassifyResponse(BaseModel):
+    intent: str
+    confidence: float
+    order_id: str | None = None
+    policy_category: str | None = None
+    reasoning: str

@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.database import SessionLocal, init_db
-from app.routers import chat, knowledge, orders, tickets
+from app.routers import agent, chat, knowledge, orders, tickets
 from app.schemas import HealthResponse
 from app.seed import seed_database
 
@@ -62,6 +62,7 @@ def health_check() -> HealthResponse:
     )
 
 
+app.include_router(agent.router)
 app.include_router(chat.router)
 app.include_router(knowledge.router)
 app.include_router(orders.router)
