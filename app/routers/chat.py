@@ -85,6 +85,7 @@ def chat(
         model=gemini_reply.model,
         history_length=len(history) + 1,
         tool_calls=gemini_reply.tool_calls,
+        citations=gemini_reply.citations,
     )
 
 

@@ -96,12 +96,24 @@ class ChatRequest(BaseModel):
     conversation_id: str | None = Field(
         default=None,
         max_length=36,
-        description="Existing conversation ID to continue; omit to start a new conversation.",
+        description="Existing conversation ID to continue; omit or set to null to start a new conversation.",
     )
     customer_id: str | None = Field(
         default=None,
         max_length=32,
         description="Optional customer ID (e.g. CUST-101) associated with a new conversation.",
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "message": "What is your return policy and how long do refunds take?",
+                    "conversation_id": None,
+                    "customer_id": "CUST-101",
+                }
+            ]
+        }
     )
 
 
@@ -111,12 +123,22 @@ class ToolCallRecord(BaseModel):
     result: dict[str, Any] = Field(default_factory=dict)
 
 
+class Citation(BaseModel):
+    source: str
+    title: str
+    section: str
+    category: str
+    score: float
+    snippet: str
+
+
 class ChatResponse(BaseModel):
     conversation_id: str
     reply: str
     model: str
     history_length: int
     tool_calls: list[ToolCallRecord] = Field(default_factory=list)
+    citations: list[Citation] = Field(default_factory=list)
 
 
 class ConversationSummary(BaseModel):
