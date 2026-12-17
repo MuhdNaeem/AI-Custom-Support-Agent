@@ -96,12 +96,24 @@ class ChatRequest(BaseModel):
     conversation_id: str | None = Field(
         default=None,
         max_length=36,
-        description="Existing conversation ID to continue; omit to start a new conversation.",
+        description="Existing conversation ID to continue; omit or set to null to start a new conversation.",
     )
     customer_id: str | None = Field(
         default=None,
         max_length=32,
         description="Optional customer ID (e.g. CUST-101) associated with a new conversation.",
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "message": "What is your return policy and how long do refunds take?",
+                    "conversation_id": None,
+                    "customer_id": "CUST-101",
+                }
+            ]
+        }
     )
 
 
@@ -111,12 +123,22 @@ class ToolCallRecord(BaseModel):
     result: dict[str, Any] = Field(default_factory=dict)
 
 
+class Citation(BaseModel):
+    source: str
+    title: str
+    section: str
+    category: str
+    score: float
+    snippet: str
+
+
 class ChatResponse(BaseModel):
     conversation_id: str
     reply: str
     model: str
     history_length: int
     tool_calls: list[ToolCallRecord] = Field(default_factory=list)
+    citations: list[Citation] = Field(default_factory=list)
 
 
 class ConversationSummary(BaseModel):
@@ -137,3 +159,107 @@ class ConversationDetail(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class KnowledgeIngestRequest(BaseModel):
+    reset: bool = Field(
+        default=False,
+        description="When true, drops and rebuilds the ChromaDB collection from scratch.",
+    )
+
+
+class KnowledgeIngestResponse(BaseModel):
+    documents_processed: int
+    chunks_indexed: int
+    collection_name: str
+    embedding_model: str
+    sources: list[str]
+    categories: list[str]
+
+
+class KnowledgeStatsResponse(BaseModel):
+    collection_name: str
+    persist_dir: str
+    embedding_model: str
+    total_chunks: int
+    sources: dict[str, int]
+    categories: dict[str, int]
+
+
+class KnowledgeSearchRequest(BaseModel):
+    query: str = Field(..., min_length=2, max_length=1000)
+    top_k: int = Field(default=4, ge=1, le=20)
+    category: str | None = Field(
+        default=None,
+        description="Optional metadata filter: returns, shipping, cancellation, warranty, refunds, faq.",
+    )
+    source: str | None = Field(
+        default=None,
+        description="Optional exact source filename filter, e.g. return_policy.md.",
+    )
+    min_score: float = Field(default=0.0, ge=0.0, le=1.0)
+    use_hybrid: bool = Field(
+        default=True,
+        description="Combine semantic vector similarity with lexical keyword overlap.",
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "query": "What is your return policy and restocking fee?",
+                    "top_k": 3,
+                    "category": None,
+                    "source": None,
+                    "min_score": 0.0,
+                    "use_hybrid": True,
+                }
+            ]
+        }
+    )
+
+
+class RetrievedChunkRead(BaseModel):
+    id: str
+    text: str
+    source: str
+    title: str
+    category: str
+    section: str
+    chunk_index: int
+    semantic_score: float
+    keyword_score: float
+    score: float
+
+
+class KnowledgeSearchResponse(BaseModel):
+    query: str
+    total_results: int
+    use_hybrid: bool
+    filters: dict[str, str]
+    results: list[RetrievedChunkRead]
+
+
+class RetrievalEvalCaseResult(BaseModel):
+    id: str
+    query: str
+    category_filter: str | None = None
+    expected_sources: list[str]
+    expected_sections: list[str]
+    retrieved_sources: list[str]
+    retrieved_sections: list[str]
+    top_score: float
+    hit: bool
+    section_hit: bool
+    reciprocal_rank: float
+
+
+class RetrievalEvalSummary(BaseModel):
+    total_cases: int
+    top_k: int
+    use_hybrid: bool
+    hit_rate_at_k: float
+    section_hit_rate_at_k: float
+    recall_at_k: float
+    mrr: float
+    cases: list[RetrievalEvalCaseResult]

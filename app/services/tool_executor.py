@@ -6,11 +6,47 @@ from google.genai import types
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
+from app.rag.retriever import search_knowledge_base
 from app.schemas import TicketCreate
 from app.services import order_service, ticket_service
 
 SUPPORT_TOOLS = types.Tool(
     function_declarations=[
+        types.FunctionDeclaration(
+            name="search_company_policies",
+            description=(
+                "Search the company's official policy knowledge base (returns, shipping, "
+                "cancellations, warranty, damaged items, refunds, payments, price matching, "
+                "support hours, and human escalation guidelines). Always call this tool "
+                "before answering policy or FAQ questions so answers are grounded and cited."
+            ),
+            parameters_json_schema={
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Natural-language search query describing the policy question.",
+                    },
+                    "category": {
+                        "type": "string",
+                        "enum": [
+                            "returns",
+                            "shipping",
+                            "cancellation",
+                            "warranty",
+                            "refunds",
+                            "faq",
+                        ],
+                        "description": "Optional policy category metadata filter.",
+                    },
+                    "top_k": {
+                        "type": "integer",
+                        "description": "Number of policy excerpts to retrieve (1-6, default 3).",
+                    },
+                },
+                "required": ["query"],
+            },
+        ),
         types.FunctionDeclaration(
             name="get_order_status",
             description=(
@@ -125,6 +161,50 @@ def execute_tool(
 ) -> dict[str, Any]:
     """Execute a declared support tool against the SQLite services and return JSON-safe output."""
     args = arguments or {}
+
+    if name == "search_company_policies":
+        query = str(args.get("query", "")).strip()
+        if not query:
+            return {"found": False, "error": "query is required.", "matches": []}
+        category = str(args["category"]).strip().lower() if args.get("category") else None
+        raw_top_k = args.get("top_k", 3)
+        try:
+            top_k = max(1, min(6, int(raw_top_k)))
+        except (TypeError, ValueError):
+            top_k = 3
+
+        chunks = search_knowledge_base(
+            query=query,
+            top_k=top_k,
+            category=category,
+            min_score=0.2,
+            use_hybrid=True,
+        )
+        # Fallback to unfiltered search if a category filter was overly narrow.
+        if not chunks and category is not None:
+            chunks = search_knowledge_base(
+                query=query,
+                top_k=top_k,
+                category=None,
+                min_score=0.2,
+                use_hybrid=True,
+            )
+
+        return {
+            "found": len(chunks) > 0,
+            "count": len(chunks),
+            "matches": [
+                {
+                    "source": c.source,
+                    "title": c.title,
+                    "section": c.section,
+                    "category": c.category,
+                    "score": c.score,
+                    "text": c.text,
+                }
+                for c in chunks
+            ],
+        }
 
     if name == "get_order_status":
         order_id = str(args.get("order_id", "")).strip()

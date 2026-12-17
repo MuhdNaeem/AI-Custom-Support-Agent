@@ -1,0 +1,86 @@
+[
+  {
+    "id": "eval-01",
+    "query": "How many days do I have to return a product after delivery?",
+    "expected_sources": ["return_policy.md"],
+    "expected_sections": ["Return Window"],
+    "category_filter": null
+  },
+  {
+    "id": "eval-02",
+    "query": "Is there a restocking fee if accessories or packaging are missing?",
+    "expected_sources": ["return_policy.md"],
+    "expected_sections": ["Item Condition Requirements"],
+    "category_filter": null
+  },
+  {
+    "id": "eval-03",
+    "query": "Can I return opened in-ear earbuds or digital gift cards?",
+    "expected_sources": ["return_policy.md"],
+    "expected_sections": ["Non-Returnable Items"],
+    "category_filter": "returns"
+  },
+  {
+    "id": "eval-04",
+    "query": "How much does express or overnight shipping cost and when is standard shipping free?",
+    "expected_sources": ["shipping_policy.md"],
+    "expected_sections": ["Shipping Tiers & Delivery Estimates"],
+    "category_filter": null
+  },
+  {
+    "id": "eval-05",
+    "query": "My package says delivered but I cannot find it and tracking hasn't moved for 48 hours",
+    "expected_sources": ["shipping_policy.md"],
+    "expected_sections": ["Delayed or Lost Packages"],
+    "category_filter": "shipping"
+  },
+  {
+    "id": "eval-06",
+    "query": "Can I cancel an order that has already shipped?",
+    "expected_sources": ["cancellation_policy.md"],
+    "expected_sections": ["Eligibility for Cancellation"],
+    "category_filter": null
+  },
+  {
+    "id": "eval-07",
+    "query": "Can I change my shipping address or swap product color after ordering?",
+    "expected_sources": ["cancellation_policy.md"],
+    "expected_sections": ["Order Modifications"],
+    "category_filter": "cancellation"
+  },
+  {
+    "id": "eval-08",
+    "query": "My monitor arrived cracked and damaged on arrival, how many days do I have to report DOA?",
+    "expected_sources": ["warranty_and_damaged_items.md"],
+    "expected_sections": ["Damaged on Arrival (DOA) & Transit Damage"],
+    "category_filter": null
+  },
+  {
+    "id": "eval-09",
+    "query": "Does the 1-year hardware warranty cover accidental liquid spills or dead pixels?",
+    "expected_sources": ["warranty_and_damaged_items.md"],
+    "expected_sections": ["1-Year Limited Hardware Warranty"],
+    "category_filter": "warranty"
+  },
+  {
+    "id": "eval-10",
+    "query": "How long does it take for a refund to appear on my credit card or PayPal?",
+    "expected_sources": ["refund_and_payment_policy.md"],
+    "expected_sections": ["Refund Processing Timeline"],
+    "category_filter": null
+  },
+  {
+    "id": "eval-11",
+    "query": "Do you offer a price match adjustment if an item goes on sale after I buy it?",
+    "expected_sources": ["refund_and_payment_policy.md"],
+    "expected_sections": ["Price Match & Adjustment Policy"],
+    "category_filter": "refunds"
+  },
+  {
+    "id": "eval-12",
+    "query": "What are your human support specialist hours and when do you escalate billing disputes over $500?",
+    "expected_sources": ["faq_and_escalation.md"],
+    "expected_sections": ["Support Hours & Channels", "When We Escalate to a Human Specialist"],
+    "category_filter": null
+  }
+]
