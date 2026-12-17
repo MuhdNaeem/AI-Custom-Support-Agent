@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
+from app.agent.graph import run_support_agent
 from app.database import get_db
 from app.schemas import (
     ChatRequest,
@@ -10,7 +11,7 @@ from app.schemas import (
     ConversationDetail,
     ConversationSummary,
 )
-from app.services import conversation_service, gemini_service
+from app.services import conversation_service
 
 router = APIRouter(prefix="/api")
 
@@ -20,7 +21,7 @@ def chat(
     payload: ChatRequest,
     db: Session = Depends(get_db),
 ) -> ChatResponse:
-    """Send a customer message, persist conversation history, and return Gemini's reply."""
+    """Send a customer message through the LangGraph support agent and persist history."""
     user_message = payload.message.strip()
     if not user_message:
         raise HTTPException(
@@ -54,38 +55,35 @@ def chat(
     )
 
     history = conversation_service.get_messages(db, conversation.id)
+    serialized_history = [
+        {"role": msg.role, "content": msg.content} for msg in history
+    ]
 
-    try:
-        gemini_reply = gemini_service.generate_support_reply(
-            history,
-            db=db,
-            customer_id=conversation.customer_id,
-        )
-    except gemini_service.GeminiConfigError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(exc),
-        ) from exc
-    except gemini_service.GeminiAPIError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=str(exc),
-        ) from exc
+    agent_result = run_support_agent(
+        db=db,
+        conversation_id=conversation.id,
+        user_message=user_message,
+        history=serialized_history,
+        customer_id=conversation.customer_id,
+    )
 
     conversation_service.append_message(
         db,
         conversation_id=conversation.id,
         role="assistant",
-        content=gemini_reply.text,
+        content=agent_result.reply,
     )
 
     return ChatResponse(
         conversation_id=conversation.id,
-        reply=gemini_reply.text,
-        model=gemini_reply.model,
+        reply=agent_result.reply,
+        model=agent_result.model,
+        intent=agent_result.intent,
+        nodes_executed=agent_result.nodes_executed,
+        retry_count=agent_result.retry_count,
         history_length=len(history) + 1,
-        tool_calls=gemini_reply.tool_calls,
-        citations=gemini_reply.citations,
+        tool_calls=agent_result.tool_calls,
+        citations=agent_result.citations,
     )
 
 

@@ -1,6 +1,6 @@
 # AI Customer Support Agent
 
-A production-style, stateful, tool-using AI customer support backend for a simulated e-commerce store — built with **FastAPI**, **Google Gemini API** (native function calling), **SQLite (SQLAlchemy 2.0)**, **ChromaDB**, and local **Sentence Transformers** embeddings.
+A production-style, stateful, tool-using AI customer support backend for a simulated e-commerce store — built with **FastAPI**, **LangGraph**, **Google Gemini API** (structured outputs & native function calling), **SQLite (SQLAlchemy 2.0)**, **ChromaDB**, and local **Sentence Transformers** embeddings.
 
 The **Gemini API** is the only paid dependency; embeddings, vector search, persistence, mock business APIs, and evaluation all run locally for free.
 
@@ -20,7 +20,11 @@ The **Gemini API** is the only paid dependency; embeddings, vector search, persi
   - Semantic similarity search, `category`/`source` metadata filtering, and hybrid retrieval (vector + lexical overlap)
   - 12-question labeled retrieval evaluation suite (`Hit@K`, `Section Hit@K`, `Recall@K`, `MRR`)
   - Grounded `search_company_policies` Gemini tool returning inline citations (`[source — Section]`) and structured `citations` in `POST /api/chat`
-- [ ] **Phase 3 — LangGraph Agent** *(intent routing, stateful graph, conditional edges, retries)*
+- [x] **Phase 3 — LangGraph Agent**
+  - Typed `AgentState` schema and structured Pydantic intent classification (`policy_question`, `order_status`, `cancel_order`, `damaged_or_issue`, `human_escalation`, `general_chat`) with entity extraction and heuristic fallback
+  - Compiled LangGraph `StateGraph` with 6 nodes (`classify_intent`, `retrieve_policy`, `handle_escalation`, `agent_reason`, `execute_tools`, `error_fallback`) and conditional routing edges
+  - Exponential backoff retry wrapper for transient Gemini API errors (`429`/`500`/`502`/`503`/`504`/timeouts), per-tool error isolation, and graceful `error_fallback` degradation
+  - Full execution traces (`intent`, `nodes_executed`, `retry_count`, `tool_calls`, `citations`) exposed on `POST /api/chat`, plus diagnostic `POST /api/agent/classify` and `GET /api/agent/graph` endpoints
 - [ ] **Phase 4 — Advanced Agent Capabilities** *(checkpointing, human-in-the-loop approvals, escalation workflow, guardrails, MCP)*
 - [ ] **Phase 5 — Evaluation & Production Readiness** *(end-to-end answer/tool accuracy evaluation, structured logging)*
 - [ ] **Phase 6 — Dashboard & Presentation** *(Streamlit UI, ticket/analytics views, Dockerization)*
@@ -33,25 +37,28 @@ The **Gemini API** is the only paid dependency; embeddings, vector search, persi
 flowchart LR
     Client["Client / Swagger UI"] --> API["FastAPI Backend"]
     API --> ChatRouter["/api/chat & /api/conversations"]
+    API --> AgentRouter["/api/agent/{classify,graph}"]
     API --> KnowledgeRouter["/api/knowledge/*"]
     API --> BizRouter["/api/orders & /api/tickets"]
 
     ChatRouter --> ConvSvc["Conversation Service"]
     ConvSvc --> SQLite[("SQLite DB")]
 
-    ChatRouter --> GeminiSvc["Gemini Service (gemini-4-hydrogen)"]
-    GeminiSvc <--> ToolExec["Tool Executor"]
+    ChatRouter --> Classify["LangGraph: classify_intent"]
+    Classify -->|policy_question| Retrieve["retrieve_policy"]
+    Classify -->|human_escalation| Escalate["handle_escalation"]
+    Classify -->|order / issue / chat| Reason["agent_reason (Gemini + Retry)"]
+    Retrieve --> Reason
+    Reason -->|tool call| Tools["execute_tools"]
+    Tools --> Reason
+    Reason -->|exhausted error| Fallback["error_fallback"]
 
-    ToolExec --> OrderSvc["Order & Ticket Services"]
-    OrderSvc --> SQLite
-    BizRouter --> OrderSvc
-
-    ToolExec --> Retriever["Hybrid Retriever (Vector + Keyword)"]
-    KnowledgeRouter --> Ingest["Chunker + Local Embeddings (all-MiniLM-L6-v2)"]
-    KnowledgeRouter --> Retriever
-    KnowledgeRouter --> Evaluator["Retrieval Evaluator"]
-    Ingest --> Chroma[("ChromaDB (data/chroma)")]
-    Retriever --> Chroma
+    Retrieve --> Chroma[("ChromaDB (data/chroma)")]
+    Tools --> Chroma
+    Tools --> SQLite
+    Escalate --> SQLite
+    KnowledgeRouter --> Chroma
+    BizRouter --> SQLite
 ```
 
 ---
@@ -61,12 +68,13 @@ flowchart LR
 | Component | Technology | Notes |
 | --- | --- | --- |
 | Backend Framework | FastAPI + Uvicorn | REST APIs, auto-generated OpenAPI/Swagger UI |
-| LLM & Tool Calling | Google Gemini API (`google-genai`) | `gemini-4-hydrogen` with native function calling & `ThinkingLevel.LOW` |
+| Agent Orchestration | LangGraph + LangChain Core | Stateful `StateGraph`, conditional edges, retries, execution traces |
+| LLM & Tool Calling | Google Gemini API (`google-genai`) | `gemini-4-hydrogen` with structured JSON output, native function calling & `ThinkingLevel.LOW` |
 | Vector Database | ChromaDB | Persistent local cosine-similarity collection (`./data/chroma`) |
 | Embeddings | `sentence-transformers` (`all-MiniLM-L6-v2`) | Free, local, L2-normalized, cache-first loading |
 | Relational Database | SQLite + SQLAlchemy 2.0 | Customers, orders, support tickets, conversations, and messages |
 | Validation & Config | Pydantic v2 + `pydantic-settings` | Typed `.env` loading and request/response schemas |
-| Testing | Pytest + FastAPI `TestClient` | Isolated temp SQLite & ChromaDB fixtures (14 tests) |
+| Testing | Pytest + FastAPI `TestClient` | Isolated temp SQLite & ChromaDB fixtures (23 tests) |
 
 ---
 
@@ -125,6 +133,12 @@ flowchart LR
 │   ├── models.py                    # Customer, Order, Ticket, Conversation, Message ORM models
 │   ├── schemas.py                   # Pydantic request/response schemas (incl. ToolCallRecord & Citation)
 │   ├── seed.py                      # Idempotent sample e-commerce data seeder
+│   ├── agent/
+│   │   ├── state.py                 # Typed AgentState schema & IntentType/PolicyCategory literals
+│   │   ├── classifier.py            # Gemini structured JSON intent classifier + heuristic fallback
+│   │   ├── retry.py                 # Exponential backoff retry wrapper for transient LLM errors
+│   │   ├── nodes.py                 # 6 LangGraph nodes & conditional routing functions
+│   │   └── graph.py                 # Compiled LangGraph StateGraph & run_support_agent entrypoint
 │   ├── rag/
 │   │   ├── chunker.py               # Frontmatter parser & section-aware Markdown chunker
 │   │   ├── embeddings.py            # Cached local SentenceTransformer embeddings
@@ -133,6 +147,7 @@ flowchart LR
 │   │   ├── retriever.py             # Semantic + hybrid search with metadata filtering
 │   │   └── evaluator.py             # Hit@K, Section Hit@K, Recall@K, and MRR evaluator & CLI
 │   ├── routers/
+│   │   ├── agent.py                 # /api/agent/classify and /api/agent/graph endpoints
 │   │   ├── chat.py                  # /api/chat and /api/conversations endpoints
 │   │   ├── knowledge.py             # /api/knowledge/{stats,ingest,search,evaluate} endpoints
 │   │   ├── orders.py                # /api/orders endpoints
@@ -151,6 +166,7 @@ flowchart LR
 │   ├── conftest.py                  # Isolated seeded SQLite & TestClient fixtures
 │   ├── test_orders_and_tickets.py   # Health, order, cancellation, and ticket API tests
 │   ├── test_chat_and_tools.py       # Multi-turn history, tool executor, and mocked Gemini tool tests
+│   ├── test_langgraph_agent.py      # LangGraph routing, escalation, retries, fallback & tool isolation tests
 │   └── test_rag_pipeline.py         # Chunking, ChromaDB search/filtering, eval, and RAG chat tests
 ├── .env.example                     # Environment variable template
 ├── pyproject.toml                   # Project metadata, dependencies, and pytest config
@@ -213,6 +229,12 @@ Open **Swagger UI** at **http://127.0.0.1:8000/docs** (or health check at **http
 | `GET` | `/` | Welcome JSON with quick links |
 | `GET` | `/health` | Service status, active Gemini model, and API key configuration flag |
 
+### Agent (LangGraph Diagnostics)
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `POST` | `/api/agent/classify` | Classify a customer message into a structured intent with extracted `order_id` and `policy_category` |
+| `GET` | `/api/agent/graph` | Inspect the compiled LangGraph workflow nodes, conditional edges, and Mermaid diagram |
+
 ### Chat & Conversations
 | Method | Endpoint | Description |
 | --- | --- | --- |
@@ -270,7 +292,7 @@ To reset mock orders/tickets back to the original seeded state, remove `support_
 
 ## Testing & Evaluation
 
-Run the full automated test suite (14 tests using isolated temporary SQLite & ChromaDB directories — no live Gemini API calls required):
+Run the full automated test suite (23 tests using isolated temporary SQLite & ChromaDB directories — no live Gemini API calls required):
 ```bash
 pytest -v
 ```
