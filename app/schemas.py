@@ -283,3 +283,15 @@ class IntentClassifyResponse(BaseModel):
     order_id: str | None = None
     policy_category: str | None = None
     reasoning: str
+
+
+class AgentGraphEdge(BaseModel):
+    source: str
+    target: str
+    conditional: str
+
+
+class AgentGraphResponse(BaseModel):
+    nodes: list[str]
+    edges: list[AgentGraphEdge]
+    mermaid: str

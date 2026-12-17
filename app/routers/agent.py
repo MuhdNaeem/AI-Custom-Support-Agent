@@ -3,7 +3,13 @@
 from fastapi import APIRouter
 
 from app.agent.classifier import classify_intent
-from app.schemas import IntentClassifyRequest, IntentClassifyResponse
+from app.agent.graph import get_graph_topology
+from app.schemas import (
+    AgentGraphEdge,
+    AgentGraphResponse,
+    IntentClassifyRequest,
+    IntentClassifyResponse,
+)
 
 router = APIRouter(prefix="/api/agent", tags=["Agent"])
 
@@ -18,4 +24,15 @@ def classify_message_intent(payload: IntentClassifyRequest) -> IntentClassifyRes
         order_id=result.order_id,
         policy_category=result.policy_category,
         reasoning=result.reasoning,
+    )
+
+
+@router.get("/graph", response_model=AgentGraphResponse)
+def get_agent_graph() -> AgentGraphResponse:
+    """Inspect the compiled LangGraph workflow nodes, conditional edges, and Mermaid diagram."""
+    topology = get_graph_topology()
+    return AgentGraphResponse(
+        nodes=topology["nodes"],
+        edges=[AgentGraphEdge(**edge) for edge in topology["edges"]],
+        mermaid=topology["mermaid"],
     )
