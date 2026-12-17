@@ -9,9 +9,12 @@ from app.config import get_settings
 
 @lru_cache(maxsize=2)
 def get_embedding_model(model_name: str | None = None) -> SentenceTransformer:
-    """Load and cache a local SentenceTransformer model."""
+    """Load and cache a local SentenceTransformer model, preferring local cache first."""
     resolved = model_name or get_settings().embedding_model
-    return SentenceTransformer(resolved)
+    try:
+        return SentenceTransformer(resolved, local_files_only=True)
+    except Exception:
+        return SentenceTransformer(resolved)
 
 
 def embed_texts(texts: list[str], model_name: str | None = None) -> list[list[float]]:
