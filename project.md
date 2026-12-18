@@ -57,9 +57,9 @@ We will use your existing Python/backend knowledge and the AI frameworks you've 
 
 ## **Proposed architecture**
 
-**Frontend — Streamlit**
+**Frontend — React + TypeScript + Vite + Tailwind CSS**
 
-Customer chat · Conversation history · Support dashboard
+Customer chat · Live LangGraph trace drawer · Inline HITL approvals · Support & evaluation dashboard
 
 **Backend — FastAPI**
 
@@ -107,7 +107,7 @@ Test datasets · Retrieval and agent metrics
 | Agent orchestration | LangGraph                             | Free/open source            |
 | LLM integration     | LangChain                             | Free/open source            |
 | Backend             | FastAPI                               | Free                        |
-| Frontend            | Streamlit                             | Free                        |
+| Frontend            | React + TypeScript + Vite + Tailwind CSS | Free/open source            |
 | Vector database     | ChromaDB                              | Free/local                  |
 | Embeddings          | Local sentence-transformers initially | Free                        |
 | Database            | SQLite / PostgreSQL                   | Free/local                  |
@@ -231,12 +231,12 @@ I recommend building this in six phases. Don't try to implement everything simul
    - Add structured logging and error tracking.
    - Add automated tests using Pytest.
 6. **Phase 6 — Dashboard and presentation**
-   - Build the Streamlit interface.
-   - Display customer conversations.
-   - Show tool executions.
-   - Display escalated tickets.
-   - Add basic analytics.
-   - Dockerize the application.
+   - Build a modern React + TypeScript + Vite + Tailwind CSS web application connected to FastAPI.
+   - Customer support chat interface with conversation history, inline HITL approve/reject cards, and clickable RAG citation chips.
+   - Live agent execution inspector showing LangGraph nodes run, tool executions, and guardrail events.
+   - Support desk dashboard for orders, tickets, and escalated cases (with live status/priority updates).
+   - Evaluation & analytics dashboard visualizing Phase 5 retrieval, answer correctness, tool accuracy, and safety metrics.
+   - Dockerize backend and frontend (`docker-compose.yml`).
    - Prepare a complete architecture document.
 
 **Estimated timeline:** 4–6 weeks at approximately 3–4 focused hours per day. This is a target, not a deadline.
@@ -252,7 +252,7 @@ Here is the resource strategy:
 | Vector DB        | ChromaDB                    |
 | Business APIs    | Our own FastAPI endpoints   |
 | Database         | SQLite                      |
-| Frontend         | Streamlit                   |
+| Frontend         | React + TypeScript + Vite + Tailwind CSS |
 | Backend hosting  | Run locally initially       |
 | Testing          | Pytest                      |
 | Containerization | Docker                      |
@@ -324,7 +324,7 @@ Build a stateful, tool-using AI customer support agent with RAG, business API in
 - LangChain + LangGraph
 - ChromaDB
 - SQLite / PostgreSQL
-- Streamlit
+- React + TypeScript + Vite + Tailwind CSS
 - Docker + Pytest
 
 **Final deliverables**

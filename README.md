@@ -33,7 +33,7 @@ The **Gemini API** is the only paid dependency; embeddings, vector search, persi
   - True runtime Human-in-the-Loop (HITL) `interrupt()` gate before `cancel_order`, resumable via `POST /api/chat/{conversation_id}/approve` or natural-language `"yes"`/`"no"` on `POST /api/chat`
   - Model Context Protocol (`MCPServer` v2) server (`python -m app.mcp.server`) exposing read/ticket/RAG tools and policy resources plus `GET /api/mcp/manifest`
 - [ ] **Phase 5 — Evaluation & Production Readiness** *(end-to-end answer/tool accuracy evaluation, structured logging)*
-- [ ] **Phase 6 — Dashboard & Presentation** *(Streamlit UI, ticket/analytics views, Dockerization)*
+- [ ] **Phase 6 — Dashboard & Presentation** *(React + TypeScript + Vite + Tailwind CSS web app, live trace/HITL UI, tickets & evaluation dashboard, Docker Compose)*
 
 ---
 

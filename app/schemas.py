@@ -377,3 +377,41 @@ class McpManifestResponse(BaseModel):
     excluded_tools: list[str]
     tools: list[McpToolInfo]
     resources: list[McpResourceInfo]
+
+
+class AgentMetricsSummary(BaseModel):
+    total_runs: int
+    intents: dict[str, int]
+    tools_called: dict[str, int]
+    guardrail_events: dict[str, int]
+    hitl_interrupts: int
+    hitl_approvals: int
+    hitl_rejections: int
+    total_retries: int
+    fallback_count: int
+
+
+class ObservabilityMetricsResponse(BaseModel):
+    started_at: str
+    total_requests: int
+    total_errors: int
+    avg_latency_ms: float
+    p95_latency_ms: float
+    requests_by_status: dict[str, int]
+    top_endpoints: dict[str, int]
+    agent: AgentMetricsSummary
+
+
+class TrackedErrorRead(BaseModel):
+    timestamp: str
+    request_id: str
+    method: str
+    path: str
+    status_code: int
+    error_type: str
+    message: str
+
+
+class ObservabilityErrorsResponse(BaseModel):
+    total_errors: int
+    errors: list[TrackedErrorRead]
