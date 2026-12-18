@@ -66,6 +66,11 @@ class TicketCreate(BaseModel):
     priority: TicketPriority = "medium"
 
 
+class TicketUpdate(BaseModel):
+    status: TicketStatus | None = None
+    priority: TicketPriority | None = None
+
+
 class TicketRead(BaseModel):
     id: str
     customer_id: str | None = None
@@ -132,6 +137,45 @@ class Citation(BaseModel):
     snippet: str
 
 
+class GuardrailEvent(BaseModel):
+    stage: Literal["input", "authorization", "output"]
+    rule: str
+    action: Literal["blocked", "redacted", "warned"]
+    detail: str
+
+
+class PendingAction(BaseModel):
+    action: str
+    order_id: str
+    items_summary: str
+    total_amount: float
+    reason: str | None = None
+    prompt: str
+
+
+class ApprovalRequest(BaseModel):
+    approved: bool = Field(
+        ...,
+        description="Set true to approve and execute the pending sensitive action, or false to reject it.",
+    )
+    comment: str | None = Field(
+        default=None,
+        max_length=500,
+        description="Optional confirmation note or cancellation reason.",
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "approved": True,
+                    "comment": "Confirmed — ordered the wrong color.",
+                }
+            ]
+        }
+    )
+
+
 class ChatResponse(BaseModel):
     conversation_id: str
     reply: str
@@ -140,8 +184,12 @@ class ChatResponse(BaseModel):
     nodes_executed: list[str] = Field(default_factory=list)
     retry_count: int = 0
     history_length: int
+    requires_approval: bool = False
+    pending_action: PendingAction | None = None
+    memory_summary: str | None = None
     tool_calls: list[ToolCallRecord] = Field(default_factory=list)
     citations: list[Citation] = Field(default_factory=list)
+    guardrail_events: list[GuardrailEvent] = Field(default_factory=list)
 
 
 class ConversationSummary(BaseModel):
@@ -162,6 +210,19 @@ class ConversationDetail(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ConversationStateResponse(BaseModel):
+    conversation_id: str
+    has_checkpoint: bool
+    checkpoint_id: str | None = None
+    next_nodes: list[str] = Field(default_factory=list)
+    requires_approval: bool = False
+    pending_action: PendingAction | None = None
+    intent: str | None = None
+    memory_summary: str | None = None
+    remembered_order_ids: list[str] = Field(default_factory=list)
+    nodes_executed: list[str] = Field(default_factory=list)
 
 
 class KnowledgeIngestRequest(BaseModel):
@@ -298,3 +359,21 @@ class AgentGraphResponse(BaseModel):
     nodes: list[str]
     edges: list[AgentGraphEdge]
     mermaid: str
+
+
+class McpToolInfo(BaseModel):
+    name: str
+    description: str
+
+
+class McpResourceInfo(BaseModel):
+    uri: str
+    description: str
+
+
+class McpManifestResponse(BaseModel):
+    server_name: str
+    transport: str
+    excluded_tools: list[str]
+    tools: list[McpToolInfo]
+    resources: list[McpResourceInfo]

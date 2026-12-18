@@ -1,4 +1,4 @@
-"""Shared pytest fixtures providing an isolated seeded SQLite database per test."""
+"""Shared pytest fixtures providing isolated SQLite DB and LangGraph checkpointer per test."""
 
 from collections.abc import Generator
 from pathlib import Path
@@ -9,9 +9,25 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 import app.models  # noqa: F401
+from app.agent.graph import reset_graph_cache
+from app.config import get_settings
 from app.database import Base, get_db
 from app.main import app
 from app.seed import seed_database
+
+
+@pytest.fixture(autouse=True)
+def isolated_checkpoint_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Path, None, None]:
+    """Isolate LangGraph SqliteSaver checkpoint storage to a temp DB per test."""
+    checkpoint_file = tmp_path / "test_checkpoints.db"
+    monkeypatch.setenv("CHECKPOINT_DB_PATH", str(checkpoint_file))
+    get_settings.cache_clear()
+    reset_graph_cache()
+    try:
+        yield checkpoint_file
+    finally:
+        reset_graph_cache()
+        get_settings.cache_clear()
 
 
 @pytest.fixture()

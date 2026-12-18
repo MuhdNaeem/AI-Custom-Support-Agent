@@ -25,7 +25,13 @@ The **Gemini API** is the only paid dependency; embeddings, vector search, persi
   - Compiled LangGraph `StateGraph` with 6 nodes (`classify_intent`, `retrieve_policy`, `handle_escalation`, `agent_reason`, `execute_tools`, `error_fallback`) and conditional routing edges
   - Exponential backoff retry wrapper for transient Gemini API errors (`429`/`500`/`502`/`503`/`504`/timeouts), per-tool error isolation, and graceful `error_fallback` degradation
   - Full execution traces (`intent`, `nodes_executed`, `retry_count`, `tool_calls`, `citations`) exposed on `POST /api/chat`, plus diagnostic `POST /api/agent/classify` and `GET /api/agent/graph` endpoints
-- [ ] **Phase 4 — Advanced Agent Capabilities** *(checkpointing, human-in-the-loop approvals, escalation workflow, guardrails, MCP)*
+- [x] **Phase 4 — Advanced Agent Capabilities**
+  - Input/output guardrails (prompt-injection blocking, payment card & SSN PII redaction, secret/prompt-leak scrubbing) and runtime cross-customer order-ownership authorization at the tool layer
+  - Upgraded escalation workflow (`status="escalated"`, conversation context summaries, `GET /api/tickets/escalated`, `PATCH /api/tickets/{ticket_id}`)
+  - Rolling-window conversation memory (`MEMORY_WINDOW_TURNS`) with condensed summaries and entity recall (`ORD-XXXX` / `TKT-XXXX`)
+  - Persistent LangGraph SQLite checkpointing (`SqliteSaver`, `CHECKPOINT_DB_PATH`) and `GET /api/conversations/{conversation_id}/state`
+  - True runtime Human-in-the-Loop (HITL) `interrupt()` gate before `cancel_order`, resumable via `POST /api/chat/{conversation_id}/approve` or natural-language `"yes"`/`"no"` on `POST /api/chat`
+  - Model Context Protocol (`MCPServer` v2) server (`python -m app.mcp.server`) exposing read/ticket/RAG tools and policy resources plus `GET /api/mcp/manifest`
 - [ ] **Phase 5 — Evaluation & Production Readiness** *(end-to-end answer/tool accuracy evaluation, structured logging)*
 - [ ] **Phase 6 — Dashboard & Presentation** *(Streamlit UI, ticket/analytics views, Dockerization)*
 
@@ -68,13 +74,14 @@ flowchart LR
 | Component | Technology | Notes |
 | --- | --- | --- |
 | Backend Framework | FastAPI + Uvicorn | REST APIs, auto-generated OpenAPI/Swagger UI |
-| Agent Orchestration | LangGraph + LangChain Core | Stateful `StateGraph`, conditional edges, retries, execution traces |
+| Agent Orchestration | LangGraph + `SqliteSaver` | Stateful `StateGraph`, persistent checkpointing, runtime HITL `interrupt()`, retries, guardrails |
+| Tool Protocol | Model Context Protocol (`mcp` v2) | Standalone `stdio` MCP server exposing safe business/RAG tools & policy resources |
 | LLM & Tool Calling | Google Gemini API (`google-genai`) | `gemini-4-hydrogen` with structured JSON output, native function calling & `ThinkingLevel.LOW` |
 | Vector Database | ChromaDB | Persistent local cosine-similarity collection (`./data/chroma`) |
 | Embeddings | `sentence-transformers` (`all-MiniLM-L6-v2`) | Free, local, L2-normalized, cache-first loading |
 | Relational Database | SQLite + SQLAlchemy 2.0 | Customers, orders, support tickets, conversations, and messages |
 | Validation & Config | Pydantic v2 + `pydantic-settings` | Typed `.env` loading and request/response schemas |
-| Testing | Pytest + FastAPI `TestClient` | Isolated temp SQLite & ChromaDB fixtures (23 tests) |
+| Testing | Pytest + FastAPI `TestClient` | Isolated temp SQLite, checkpointer & ChromaDB fixtures (32 tests) |
 
 ---
 
@@ -134,11 +141,15 @@ flowchart LR
 │   ├── schemas.py                   # Pydantic request/response schemas (incl. ToolCallRecord & Citation)
 │   ├── seed.py                      # Idempotent sample e-commerce data seeder
 │   ├── agent/
-│   │   ├── state.py                 # Typed AgentState schema & IntentType/PolicyCategory literals
+│   │   ├── state.py                 # Typed, checkpoint-serializable AgentState schema
+│   │   ├── guardrails.py            # Input injection/PII checks, order authorization & output scrubbing
+│   │   ├── memory.py                # Rolling-window memory, summary condensation & approval parser
 │   │   ├── classifier.py            # Gemini structured JSON intent classifier + heuristic fallback
 │   │   ├── retry.py                 # Exponential backoff retry wrapper for transient LLM errors
-│   │   ├── nodes.py                 # 6 LangGraph nodes & conditional routing functions
-│   │   └── graph.py                 # Compiled LangGraph StateGraph & run_support_agent entrypoint
+│   │   ├── nodes.py                 # 7 LangGraph nodes, HITL interrupt() gate & conditional routers
+│   │   └── graph.py                 # SqliteSaver-backed StateGraph, run/resume & thread inspection
+│   ├── mcp/
+│   │   └── server.py                # Standalone MCP v2 server (stdio) + manifest helper
 │   ├── rag/
 │   │   ├── chunker.py               # Frontmatter parser & section-aware Markdown chunker
 │   │   ├── embeddings.py            # Cached local SentenceTransformer embeddings
@@ -167,6 +178,7 @@ flowchart LR
 │   ├── test_orders_and_tickets.py   # Health, order, cancellation, and ticket API tests
 │   ├── test_chat_and_tools.py       # Multi-turn history, tool executor, and mocked Gemini tool tests
 │   ├── test_langgraph_agent.py      # LangGraph routing, escalation, retries, fallback & tool isolation tests
+│   ├── test_phase4_advanced.py      # Guardrails, auth, memory, checkpointing, HITL approve/reject & MCP tests
 │   └── test_rag_pipeline.py         # Chunking, ChromaDB search/filtering, eval, and RAG chat tests
 ├── .env.example                     # Environment variable template
 ├── pyproject.toml                   # Project metadata, dependencies, and pytest config
@@ -206,6 +218,8 @@ Edit `.env` and set your `GEMINI_API_KEY`:
 | `CHROMA_COLLECTION_NAME` | `company_policies` | ChromaDB collection name |
 | `EMBEDDING_MODEL` | `all-MiniLM-L6-v2` | Local `sentence-transformers` model name |
 | `RAG_TOP_K` | `4` | Default number of chunks returned by search |
+| `CHECKPOINT_DB_PATH` | `./checkpoints.db` | Local SQLite database storing LangGraph checkpoints & HITL state |
+| `MEMORY_WINDOW_TURNS` | `8` | Max recent messages kept verbatim before older turns are summarized |
 
 ### 4. Ingest the Policy Knowledge Base
 *(First run downloads `all-MiniLM-L6-v2` ~90 MB once into your local Hugging Face cache.)*
@@ -229,18 +243,21 @@ Open **Swagger UI** at **http://127.0.0.1:8000/docs** (or health check at **http
 | `GET` | `/` | Welcome JSON with quick links |
 | `GET` | `/health` | Service status, active Gemini model, and API key configuration flag |
 
-### Agent (LangGraph Diagnostics)
+### Agent & MCP Diagnostics
 | Method | Endpoint | Description |
 | --- | --- | --- |
 | `POST` | `/api/agent/classify` | Classify a customer message into a structured intent with extracted `order_id` and `policy_category` |
 | `GET` | `/api/agent/graph` | Inspect the compiled LangGraph workflow nodes, conditional edges, and Mermaid diagram |
+| `GET` | `/api/mcp/manifest` | Inspect the tools and resources exposed by the local MCP server |
 
 ### Chat & Conversations
 | Method | Endpoint | Description |
 | --- | --- | --- |
-| `POST` | `/api/chat` | Multi-turn Gemini support chat with function calling (`tool_calls`) and RAG `citations` |
+| `POST` | `/api/chat` | Checkpointed LangGraph support chat with guardrails, HITL gating, `tool_calls`, and RAG `citations` |
+| `POST` | `/api/chat/{conversation_id}/approve` | Explicitly approve or reject a paused Human-in-the-Loop action (`cancel_order`) and resume the graph |
 | `GET` | `/api/conversations` | List saved conversations (optional `customer_id` filter) |
 | `GET` | `/api/conversations/{conversation_id}` | Fetch full ordered message history for a conversation |
+| `GET` | `/api/conversations/{conversation_id}/state` | Inspect persisted LangGraph SQLite checkpoint state, memory summary, and pending approvals |
 | `DELETE` | `/api/conversations/{conversation_id}` | Delete a conversation and its messages |
 
 ### Knowledge Base (RAG)
@@ -258,8 +275,10 @@ Open **Swagger UI** at **http://127.0.0.1:8000/docs** (or health check at **http
 | `GET` | `/api/orders/{order_id}` | Look up a specific order (normalizes IDs like `ord-1024`) |
 | `POST` | `/api/orders/{order_id}/cancel` | Cancel an eligible `processing` order (`409` if already `shipped`/`delivered`/`cancelled`) |
 | `GET` | `/api/tickets` | List support tickets (optional `status` and `order_id` filters) |
+| `GET` | `/api/tickets/escalated` | List all tickets escalated to human support specialists |
 | `POST` | `/api/tickets` | Create a support ticket (auto-links `customer_id` from `order_id`) |
 | `GET` | `/api/tickets/{ticket_id}` | Fetch a specific support ticket |
+| `PATCH` | `/api/tickets/{ticket_id}` | Update a support ticket's status or priority |
 
 ---
 
@@ -292,9 +311,14 @@ To reset mock orders/tickets back to the original seeded state, remove `support_
 
 ## Testing & Evaluation
 
-Run the full automated test suite (23 tests using isolated temporary SQLite & ChromaDB directories — no live Gemini API calls required):
+Run the full automated test suite (32 tests using isolated temporary SQLite, checkpointer & ChromaDB directories — no live Gemini API calls required):
 ```bash
 pytest -v
+```
+
+Run the standalone Model Context Protocol (MCP) server over stdio for MCP clients:
+```bash
+python -m app.mcp.server
 ```
 
 Run the retrieval evaluation benchmark directly from the CLI to compare vector-only vs. hybrid retrieval:

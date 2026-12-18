@@ -21,6 +21,8 @@ build/
 
 # Local databases & vector stores
 *.db
+*.db-shm
+*.db-wal
 *.sqlite
 *.sqlite3
 chroma_db/

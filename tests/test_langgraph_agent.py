@@ -40,6 +40,7 @@ def test_agent_graph_endpoint_returns_topology_and_mermaid(client: TestClient) -
     assert resp.status_code == 200
     body = resp.json()
     assert set(body["nodes"]) == {
+        "guardrail_check",
         "classify_intent",
         "retrieve_policy",
         "handle_escalation",
@@ -99,6 +100,7 @@ def test_langgraph_policy_question_pre_retrieves_and_cites(client: TestClient) -
         body = resp.json()
         assert body["intent"] == "policy_question"
         assert body["nodes_executed"] == [
+            "guardrail_check",
             "classify_intent",
             "retrieve_policy",
             "agent_reason",
@@ -142,16 +144,34 @@ def test_langgraph_cancel_order_tool_loop_persists_cancellation(
         assert resp.status_code == 200, resp.text
         body = resp.json()
         assert body["intent"] == "cancel_order"
-        assert body["nodes_executed"] == [
+        assert body["requires_approval"] is True
+        assert body["pending_action"]["action"] == "cancel_order"
+        assert body["pending_action"]["order_id"] == "ORD-1024"
+
+        # Before approval, order must remain 'processing' in SQLite!
+        before = client.get("/api/orders/ORD-1024")
+        assert before.status_code == 200
+        assert before.json()["status"] == "processing"
+
+        # Approve via the explicit HITL resume endpoint
+        approve_resp = client.post(
+            f"/api/chat/{body['conversation_id']}/approve",
+            json={"approved": True, "comment": "Confirmed by customer"},
+        )
+        assert approve_resp.status_code == 200, approve_resp.text
+        resumed = approve_resp.json()
+        assert resumed["requires_approval"] is False
+        assert resumed["nodes_executed"] == [
+            "guardrail_check",
             "classify_intent",
             "agent_reason",
             "execute_tools",
             "agent_reason",
         ]
-        assert body["tool_calls"][0]["name"] == "cancel_order"
-        assert body["tool_calls"][0]["result"]["success"] is True
+        assert resumed["tool_calls"][0]["name"] == "cancel_order"
+        assert resumed["tool_calls"][0]["result"]["success"] is True
 
-    # Verify cancellation actually persisted in SQLite
+    # Verify cancellation actually persisted in SQLite after approval
     order_resp = client.get("/api/orders/ORD-1024")
     assert order_resp.status_code == 200
     assert order_resp.json()["status"] == "cancelled"
@@ -171,7 +191,11 @@ def test_langgraph_human_escalation_creates_high_priority_ticket(
         assert resp.status_code == 200, resp.text
         body = resp.json()
         assert body["intent"] == "human_escalation"
-        assert body["nodes_executed"] == ["classify_intent", "handle_escalation"]
+        assert body["nodes_executed"] == [
+            "guardrail_check",
+            "classify_intent",
+            "handle_escalation",
+        ]
         assert len(body["tool_calls"]) == 1
         assert body["tool_calls"][0]["name"] == "create_support_ticket"
         ticket_id = body["tool_calls"][0]["result"]["ticket"]["id"]
@@ -180,6 +204,7 @@ def test_langgraph_human_escalation_creates_high_priority_ticket(
     ticket_resp = client.get(f"/api/tickets/{ticket_id}")
     assert ticket_resp.status_code == 200
     assert ticket_resp.json()["priority"] == "high"
+    assert ticket_resp.json()["status"] == "escalated"
     assert ticket_resp.json()["order_id"] == "ORD-1025"
 
 
@@ -225,7 +250,11 @@ def test_langgraph_retries_transient_503_and_recovers(client: TestClient) -> Non
         assert resp.status_code == 200, resp.text
         body = resp.json()
         assert body["retry_count"] == 1
-        assert body["nodes_executed"] == ["classify_intent", "agent_reason"]
+        assert body["nodes_executed"] == [
+            "guardrail_check",
+            "classify_intent",
+            "agent_reason",
+        ]
         assert "help you" in body["reply"].lower()
 
 
@@ -259,6 +288,7 @@ def test_langgraph_error_fallback_triggers_when_retries_exhausted(
         assert resp.status_code == 200, resp.text
         body = resp.json()
         assert body["nodes_executed"] == [
+            "guardrail_check",
             "classify_intent",
             "retrieve_policy",
             "agent_reason",
@@ -301,6 +331,7 @@ def test_langgraph_execute_tools_isolates_unexpected_tool_exception(
         assert resp.status_code == 200, resp.text
         body = resp.json()
         assert body["nodes_executed"] == [
+            "guardrail_check",
             "classify_intent",
             "agent_reason",
             "execute_tools",

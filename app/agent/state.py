@@ -2,8 +2,6 @@
 
 from typing import Any, Literal, TypedDict
 
-from app.schemas import Citation, ToolCallRecord
-
 IntentType = Literal[
     "policy_question",
     "order_status",
@@ -24,13 +22,18 @@ PolicyCategory = Literal[
 
 
 class AgentState(TypedDict, total=False):
-    """Typed state flowing through the LangGraph customer support workflow."""
+    """Typed, checkpoint-serializable state flowing through the LangGraph workflow."""
 
     # Request & conversation context
     conversation_id: str
     customer_id: str | None
     user_message: str
     history: list[dict[str, str]]
+
+    # Conversation memory (windowed turns + summary + recalled IDs)
+    memory_summary: str | None
+    remembered_order_ids: list[str]
+    remembered_ticket_ids: list[str]
 
     # Intent classification & extracted entities
     intent: IntentType
@@ -39,15 +42,17 @@ class AgentState(TypedDict, total=False):
     extracted_order_id: str | None
     policy_category: PolicyCategory | None
 
-    # Retrieval & tool-calling state
+    # Retrieval & tool-calling state (stored as JSON-safe dicts for SqliteSaver)
     retrieved_chunks: list[dict[str, Any]]
-    gemini_contents: list[Any]
+    gemini_contents: list[dict[str, Any]]
     pending_function_calls: list[dict[str, Any]]
     tool_round: int
-    tool_calls: list[ToolCallRecord]
-    citations: list[Citation]
+    tool_calls: list[dict[str, Any]]
+    citations: list[dict[str, Any]]
 
-    # Observability, retries & output
+    # Observability, guardrails, retries & output
+    blocked: bool
+    guardrail_events: list[dict[str, Any]]
     nodes_executed: list[str]
     retry_count: int
     error: str | None

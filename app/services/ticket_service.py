@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Customer, Order, Ticket
-from app.schemas import TicketCreate, TicketRead
+from app.schemas import TicketCreate, TicketRead, TicketStatus, TicketUpdate
 from app.services.order_service import normalize_order_id
 
 
@@ -44,7 +44,12 @@ def get_ticket(db: Session, ticket_id: str) -> TicketRead | None:
     return TicketRead.model_validate(ticket)
 
 
-def create_ticket(db: Session, payload: TicketCreate) -> TicketRead:
+def create_ticket(
+    db: Session,
+    payload: TicketCreate,
+    *,
+    initial_status: TicketStatus = "open",
+) -> TicketRead:
     """Create and persist a new support ticket."""
     normalized_order_id: str | None = None
     normalized_customer_id: str | None = (
@@ -72,9 +77,30 @@ def create_ticket(db: Session, payload: TicketCreate) -> TicketRead:
         description=payload.description.strip(),
         category=payload.category,
         priority=payload.priority,
-        status="open",
+        status=initial_status,
     )
     db.add(ticket)
+    db.commit()
+    db.refresh(ticket)
+    return TicketRead.model_validate(ticket)
+
+
+def update_ticket(
+    db: Session,
+    ticket_id: str,
+    payload: TicketUpdate,
+) -> TicketRead | None:
+    """Update a support ticket's status and/or priority."""
+    normalized = ticket_id.strip().lstrip("#").upper()
+    ticket = db.get(Ticket, normalized)
+    if ticket is None:
+        return None
+
+    if payload.status is not None:
+        ticket.status = payload.status
+    if payload.priority is not None:
+        ticket.priority = payload.priority
+
     db.commit()
     db.refresh(ticket)
     return TicketRead.model_validate(ticket)
