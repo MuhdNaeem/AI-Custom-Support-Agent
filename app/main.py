@@ -9,7 +9,7 @@ from app.config import get_settings
 from app.database import SessionLocal, init_db
 from app.observability.logging import configure_logging
 from app.observability.middleware import ObservabilityMiddleware
-from app.routers import agent, chat, knowledge, observability, orders, tickets
+from app.routers import agent, chat, evaluation, knowledge, observability, orders, tickets
 from app.schemas import HealthResponse
 from app.seed import seed_database
 
@@ -68,6 +68,7 @@ def health_check() -> HealthResponse:
 
 app.include_router(agent.router)
 app.include_router(chat.router)
+app.include_router(evaluation.router)
 app.include_router(knowledge.router)
 app.include_router(observability.router)
 app.include_router(orders.router)

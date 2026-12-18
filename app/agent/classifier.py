@@ -81,7 +81,37 @@ def heuristic_classify(
             reasoning="Fallback heuristic matched human escalation keywords.",
         )
 
-    if any(kw in lower for kw in ("damaged", "broken", "cracked", "defective", "dead pixel", "ticket", "lost package", "missing")):
+    is_general_policy_phrasing = (
+        order_id is None
+        and "ticket" not in lower
+        and any(
+            phrase in lower
+            for phrase in (
+                "how many days",
+                "is there a",
+                "restocking fee",
+                "what is your",
+                "what are your",
+                "do you offer",
+                "how long",
+                "policy",
+            )
+        )
+    )
+
+    if not is_general_policy_phrasing and any(
+        kw in lower
+        for kw in (
+            "damaged",
+            "broken",
+            "cracked",
+            "defective",
+            "dead pixel",
+            "ticket",
+            "lost package",
+            "missing",
+        )
+    ):
         return IntentClassification(
             intent="damaged_or_issue",
             confidence=0.8,
