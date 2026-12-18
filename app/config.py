@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     embedding_model: str = "all-MiniLM-L6-v2"
     rag_top_k: int = 4
 
+    # Phase 4 — Checkpointing & Conversation Memory
+    checkpoint_db_path: str = "./checkpoints.db"
+    memory_window_turns: int = 8
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

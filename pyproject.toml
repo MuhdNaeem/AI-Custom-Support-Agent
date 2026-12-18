@@ -14,8 +14,10 @@ dependencies = [
     "chromadb>=0.6.0",
     "sentence-transformers>=3.3.0",
     "langgraph>=0.3.0",
+    "langgraph-checkpoint-sqlite>=2.0.0",
     "langchain-core>=0.3.0",
     "langchain-google-genai>=2.0.0",
+    "mcp>=1.2.0",
 ]
 
 [project.optional-dependencies]

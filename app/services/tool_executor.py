@@ -6,6 +6,7 @@ from google.genai import types
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
+from app.agent.guardrails import authorize_customer_scope, authorize_order_access
 from app.rag.retriever import search_knowledge_base
 from app.schemas import TicketCreate
 from app.services import order_service, ticket_service
@@ -213,13 +214,40 @@ def execute_tool(
         order = order_service.get_order(db, order_id)
         if order is None:
             return {"found": False, "error": f"Order '{order_id}' was not found."}
+        auth_event = authorize_order_access(
+            authenticated_customer_id=default_customer_id,
+            order_customer_id=order.customer_id,
+            order_id=order.id,
+            action="get_order_status",
+        )
+        if auth_event is not None:
+            return {
+                "found": False,
+                "authorized": False,
+                "error": (
+                    f"Unauthorized: order '{order.id}' does not belong to your account."
+                ),
+                "guardrail_event": auth_event.model_dump(),
+            }
         return {"found": True, "order": order.model_dump(mode="json")}
 
     if name == "list_customer_orders":
-        customer_id = str(args.get("customer_id") or default_customer_id or "").strip()
-        if not customer_id:
+        requested_customer_id = str(args.get("customer_id") or default_customer_id or "").strip()
+        if not requested_customer_id:
             return {"found": False, "error": "customer_id is required."}
-        orders = order_service.list_orders(db, customer_id=customer_id)
+        scope_event = authorize_customer_scope(
+            authenticated_customer_id=default_customer_id,
+            requested_customer_id=requested_customer_id,
+            action="list_customer_orders",
+        )
+        if scope_event is not None:
+            return {
+                "found": False,
+                "authorized": False,
+                "error": "Unauthorized: you can only list orders for your own account.",
+                "guardrail_event": scope_event.model_dump(),
+            }
+        orders = order_service.list_orders(db, customer_id=requested_customer_id)
         return {
             "found": len(orders) > 0,
             "count": len(orders),
@@ -230,6 +258,23 @@ def execute_tool(
         order_id = str(args.get("order_id", "")).strip()
         if not order_id:
             return {"success": False, "error": "order_id is required."}
+        existing_order = order_service.get_order(db, order_id)
+        if existing_order is not None:
+            auth_event = authorize_order_access(
+                authenticated_customer_id=default_customer_id,
+                order_customer_id=existing_order.customer_id,
+                order_id=existing_order.id,
+                action="cancel_order",
+            )
+            if auth_event is not None:
+                return {
+                    "success": False,
+                    "authorized": False,
+                    "message": (
+                        f"Unauthorized: order '{existing_order.id}' does not belong to your account."
+                    ),
+                    "guardrail_event": auth_event.model_dump(),
+                }
         reason = args.get("reason")
         success, order, message = order_service.cancel_order(
             db,
@@ -243,16 +288,48 @@ def execute_tool(
         }
 
     if name == "create_support_ticket":
+        requested_order_id = str(args["order_id"]).strip() if args.get("order_id") else None
+        requested_customer_id = (
+            str(args["customer_id"]).strip()
+            if args.get("customer_id")
+            else default_customer_id
+        )
+        scope_event = authorize_customer_scope(
+            authenticated_customer_id=default_customer_id,
+            requested_customer_id=requested_customer_id,
+            action="create_support_ticket",
+        )
+        if scope_event is not None:
+            return {
+                "created": False,
+                "authorized": False,
+                "error": "Unauthorized: cannot open a ticket under another customer's account.",
+                "guardrail_event": scope_event.model_dump(),
+            }
+        if requested_order_id:
+            linked_order = order_service.get_order(db, requested_order_id)
+            if linked_order is not None:
+                auth_event = authorize_order_access(
+                    authenticated_customer_id=default_customer_id,
+                    order_customer_id=linked_order.customer_id,
+                    order_id=linked_order.id,
+                    action="create_support_ticket",
+                )
+                if auth_event is not None:
+                    return {
+                        "created": False,
+                        "authorized": False,
+                        "error": (
+                            f"Unauthorized: order '{linked_order.id}' does not belong to your account."
+                        ),
+                        "guardrail_event": auth_event.model_dump(),
+                    }
         try:
             payload = TicketCreate(
                 subject=str(args.get("subject", "")),
                 description=str(args.get("description", "")),
-                order_id=str(args["order_id"]) if args.get("order_id") else None,
-                customer_id=(
-                    str(args["customer_id"])
-                    if args.get("customer_id")
-                    else default_customer_id
-                ),
+                order_id=requested_order_id,
+                customer_id=requested_customer_id,
                 category=args.get("category") or "general",
                 priority=args.get("priority") or "medium",
             )
