@@ -176,10 +176,15 @@ def classify_intent(
     message: str,
     history: list[dict[str, str]] | None = None,
 ) -> IntentClassification:
-    """Classify customer intent using Gemini structured JSON output, with heuristic fallback."""
+    """Classify customer intent quickly; use Gemini structured output only when ambiguous."""
+    fast_result = heuristic_classify(message, history=history)
+    # Fast-path unambiguous high-confidence intents to save a full LLM round-trip & quota.
+    if fast_result.confidence >= 0.8:
+        return fast_result
+
     settings = get_settings()
     if not settings.is_gemini_configured:
-        return heuristic_classify(message, history=history)
+        return fast_result
 
     context_lines: list[str] = []
     if history:
@@ -198,7 +203,7 @@ def classify_intent(
     try:
         client = genai.Client(
             api_key=settings.gemini_api_key,
-            http_options=types.HttpOptions(timeout=12_000),
+            http_options=types.HttpOptions(timeout=6_000),
         )
         response = client.models.generate_content(
             model=settings.gemini_model,
@@ -209,20 +214,22 @@ def classify_intent(
                 thinking_config=types.ThinkingConfig(
                     thinking_level=types.ThinkingLevel.LOW
                 ),
+                automatic_function_calling=types.AutomaticFunctionCallingConfig(
+                    disable=True
+                ),
                 response_mime_type="application/json",
                 response_schema=IntentClassification,
             ),
         )
         raw_text = (response.text or "").strip()
         if not raw_text:
-            return heuristic_classify(message, history=history)
+            return fast_result
 
         result = IntentClassification.model_validate_json(raw_text)
         if result.order_id:
             result.order_id = result.order_id.strip().lstrip("#").upper()
         else:
-            # Ensure explicit ORD-XXXX mentioned in text is never missed.
             result.order_id = _extract_order_id_regex(message)
         return result
     except Exception:
-        return heuristic_classify(message, history=history)
+        return fast_result

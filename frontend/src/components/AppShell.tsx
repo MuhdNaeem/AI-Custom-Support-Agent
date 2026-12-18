@@ -4,7 +4,9 @@ import {
   Bot,
   Headset,
   MessageSquareText,
+  Moon,
   Sparkles,
+  Sun,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import type { HealthResponse } from "../types/api";
@@ -14,6 +16,8 @@ export type NavTab = "studio" | "desk" | "knowledge" | "eval";
 interface AppShellProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
+  darkMode: boolean;
+  onToggleDarkMode: () => void;
   health: HealthResponse | null;
   healthError: string | null;
   children: ReactNode;
@@ -54,6 +58,8 @@ const NAV_ITEMS: Array<{
 export function AppShell({
   activeTab,
   onSelectTab,
+  darkMode,
+  onToggleDarkMode,
   health,
   healthError,
   children,
@@ -109,8 +115,26 @@ export function AppShell({
           })}
         </nav>
 
-        {/* Live Backend Health & Model Status Card */}
-        <div className="border-t border-slate-200 p-3">
+        {/* Theme Toggle + Live Backend Health & Model Status Card */}
+        <div className="space-y-2.5 border-t border-slate-200 p-3">
+          <button
+            type="button"
+            onClick={onToggleDarkMode}
+            className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100"
+          >
+            <span className="flex items-center gap-2">
+              {darkMode ? (
+                <Sun className="h-3.5 w-3.5 text-amber-400" />
+              ) : (
+                <Moon className="h-3.5 w-3.5 text-indigo-500" />
+              )}
+              {darkMode ? "Light Mode" : "Dark Mode"}
+            </span>
+            <span className="rounded-md bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500 ring-1 ring-slate-200">
+              {darkMode ? "DARK" : "LIGHT"}
+            </span>
+          </button>
+
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500">

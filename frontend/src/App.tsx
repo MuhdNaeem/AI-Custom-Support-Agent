@@ -2,28 +2,36 @@ import { useEffect, useState } from "react";
 import { AppShell, type NavTab } from "./components/AppShell";
 import { api } from "./lib/api";
 import type { HealthResponse } from "./types/api";
+import { EvalAndMetricsView } from "./views/EvalAndMetricsView";
+import { KnowledgeBaseView } from "./views/KnowledgeBaseView";
+import { SupportDeskView } from "./views/SupportDeskView";
 import { SupportStudioView } from "./views/SupportStudioView";
-
-function ComingInStep2({ title, description }: { title: string; description: string }) {
-  return (
-    <div className="flex flex-1 items-center justify-center p-8">
-      <div className="max-w-md rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center shadow-xs">
-        <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-          Phase 6 · Step 2
-        </span>
-        <h2 className="mt-3 text-base font-semibold text-slate-900">{title}</h2>
-        <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-          {description}
-        </p>
-      </div>
-    </div>
-  );
-}
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>("studio");
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem("supportai-theme") === "dark";
+    } catch {
+      return false;
+    }
+  });
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (darkMode) {
+      root.classList.add("dark");
+    } else {
+      root.classList.remove("dark");
+    }
+    try {
+      window.localStorage.setItem("supportai-theme", darkMode ? "dark" : "light");
+    } catch {
+      // ignore storage restrictions
+    }
+  }, [darkMode]);
 
   useEffect(() => {
     let active = true;
@@ -53,28 +61,15 @@ export default function App() {
     <AppShell
       activeTab={activeTab}
       onSelectTab={setActiveTab}
+      darkMode={darkMode}
+      onToggleDarkMode={() => setDarkMode((prev) => !prev)}
       health={health}
       healthError={healthError}
     >
       {activeTab === "studio" && <SupportStudioView />}
-      {activeTab === "desk" && (
-        <ComingInStep2
-          title="Support Desk — Orders & Escalations"
-          description="Coming in Step 2: live Orders table, Escalated Tickets queue, inline status/priority updates, and Create Ticket modal."
-        />
-      )}
-      {activeTab === "knowledge" && (
-        <ComingInStep2
-          title="Knowledge Base & Hybrid RAG Playground"
-          description="Coming in Step 2: ChromaDB stats, 1-click re-ingestion, and live Hybrid vs. Vector-only similarity search."
-        />
-      )}
-      {activeTab === "eval" && (
-        <ComingInStep2
-          title="Evaluation & Observability Dashboard"
-          description="Coming in Step 2: Phase 5 evaluation KPIs, category pass-rate charts, live HTTP/agent telemetry, and LangGraph / MCP inspector."
-        />
-      )}
+      {activeTab === "desk" && <SupportDeskView />}
+      {activeTab === "knowledge" && <KnowledgeBaseView />}
+      {activeTab === "eval" && <EvalAndMetricsView />}
     </AppShell>
   );
 }
