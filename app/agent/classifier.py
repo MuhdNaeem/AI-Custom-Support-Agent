@@ -61,13 +61,15 @@ def heuristic_classify(
 ) -> IntentClassification:
     """Fast deterministic fallback classifier used if Gemini structured output fails."""
     lower = message.lower()
-    order_id = _extract_order_id_regex(message)
-    if order_id is None and history:
+    explicit_order_id = _extract_order_id_regex(message)
+    inherited_order_id: str | None = None
+    if explicit_order_id is None and history:
         for turn in reversed(history[-4:]):
             found = _extract_order_id_regex(turn.get("content", ""))
             if found:
-                order_id = found
+                inherited_order_id = found
                 break
+    order_id = explicit_order_id or inherited_order_id
 
     if any(
         kw in lower
@@ -82,7 +84,7 @@ def heuristic_classify(
         )
 
     is_general_policy_phrasing = (
-        order_id is None
+        explicit_order_id is None
         and "ticket" not in lower
         and any(
             phrase in lower
@@ -137,7 +139,9 @@ def heuristic_classify(
             reasoning="Fallback heuristic matched general cancellation policy question.",
         )
 
-    if order_id or any(kw in lower for kw in ("where is my order", "order status", "tracking", "my orders")):
+    if explicit_order_id or any(
+        kw in lower for kw in ("where is my order", "order status", "tracking", "my orders")
+    ):
         return IntentClassification(
             intent="order_status",
             confidence=0.8,
@@ -158,7 +162,7 @@ def heuristic_classify(
             return IntentClassification(
                 intent="policy_question",
                 confidence=0.8,
-                order_id=order_id,
+                order_id=None,
                 policy_category=category,
                 reasoning=f"Fallback heuristic matched {category} policy keywords.",
             )
@@ -203,7 +207,7 @@ def classify_intent(
     try:
         client = genai.Client(
             api_key=settings.gemini_api_key,
-            http_options=types.HttpOptions(timeout=6_000),
+            http_options=types.HttpOptions(timeout=12_000),
         )
         response = client.models.generate_content(
             model=settings.gemini_model,
