@@ -92,7 +92,13 @@ def _build_client() -> tuple[genai.Client, str]:
         raise GeminiConfigError(
             "GEMINI_API_KEY is not configured. Please set a valid key in your .env file."
         )
-    return genai.Client(api_key=settings.gemini_api_key), settings.gemini_model
+    return (
+        genai.Client(
+            api_key=settings.gemini_api_key,
+            http_options=types.HttpOptions(timeout=20_000),
+        ),
+        settings.gemini_model,
+    )
 
 
 def _messages_to_contents(history: list[Message]) -> list[types.Content]:

@@ -37,7 +37,14 @@ The **Gemini API** is the only paid dependency; embeddings, vector search, persi
   - 20-scenario agent evaluation dataset (`data/eval/agent_eval.json`) spanning policy RAG, tool accuracy, HITL/escalation, hallucination probes, and adversarial security/authorization tests
   - Unified evaluation runner (`app/eval/runner.py`, `app/eval/scorers.py`) supporting offline `deterministic` and `live` Gemini modes plus persisted reports (`data/eval/latest_report.json`)
   - Evaluation API endpoints (`GET /api/eval/dataset`, `POST /api/eval/run`, `GET /api/eval/latest`) and automated Pytest coverage (38 tests)
-- [ ] **Phase 6 — Dashboard & Presentation** *(React + TypeScript + Vite + Tailwind CSS web app, live trace/HITL UI, tickets & evaluation dashboard, Docker Compose)*
+- [x] **Phase 6 — Dashboard & Presentation**
+  - Modern **React 19 + TypeScript + Vite + Tailwind CSS v4** web console (`frontend/`) with **Light / Dark mode** toggle and 4 live views:
+    - **Support Studio:** Multi-turn chat, customer switcher, saved conversations, clickable RAG citation cards, inline **HITL Approve / Reject card**, and live **LangGraph Execution Trace** drawer
+    - **Support Desk:** Highlighted escalated ticket queue, inline ticket status/priority editing, Create Ticket modal, and filterable orders table
+    - **Knowledge Base:** ChromaDB stats, 1-click re-ingestion, and interactive Hybrid vs. Vector-only RAG search playground
+    - **Eval & Metrics:** Phase 5 evaluation KPIs, category pass-rate bars, expandable 20-case inspector, live operational telemetry, and LangGraph / MCP v2 manifest viewer
+  - Full-stack Dockerization (`Dockerfile.backend`, `frontend/Dockerfile`, `frontend/nginx.conf`, `docker-compose.yml`)
+  - Complete system architecture & 5-scenario manager demo script in [docs/ARCHITECTURE.md](file:///Users/macbook/Desktop/AI%20Custom%20Support%20Agent/docs/ARCHITECTURE.md)
 
 ---
 
@@ -85,6 +92,8 @@ flowchart LR
 | Embeddings | `sentence-transformers` (`all-MiniLM-L6-v2`) | Free, local, L2-normalized, cache-first loading |
 | Relational Database | SQLite + SQLAlchemy 2.0 | Customers, orders, support tickets, conversations, and messages |
 | Validation & Config | Pydantic v2 + `pydantic-settings` | Typed `.env` loading and request/response schemas |
+| Frontend Console | React 19 + TypeScript + Vite + Tailwind CSS v4 | 4-view SaaS dashboard with Light/Dark mode, inline HITL, and live trace drawer |
+| Deployment | Docker + Docker Compose + Nginx | Single-command full-stack container deployment with persistent volumes |
 | Testing | Pytest + FastAPI `TestClient` | Isolated temp SQLite, checkpointer & ChromaDB fixtures (38 tests) |
 
 ---
@@ -196,6 +205,18 @@ flowchart LR
 │   ├── test_phase4_advanced.py      # Guardrails, auth, memory, checkpointing, HITL approve/reject & MCP tests
 │   ├── test_phase5_eval_and_observability.py  # JSON logging, metrics, error tracking & evaluation suite tests
 │   └── test_rag_pipeline.py         # Chunking, ChromaDB search/filtering, eval, and RAG chat tests
+├── docs/
+│   └── ARCHITECTURE.md              # Full system architecture, diagrams & 5-scenario manager demo guide
+├── frontend/
+│   ├── src/
+│   │   ├── components/              # AppShell (with Dark Mode), ChatMessage, HitlApprovalCard, TraceDrawer
+│   │   ├── views/                   # SupportStudioView, SupportDeskView, KnowledgeBaseView, EvalAndMetricsView
+│   │   ├── lib/api.ts               # Typed REST API client
+│   │   └── types/api.ts             # Shared TypeScript API schemas
+│   ├── Dockerfile                   # Multi-stage Node 22 build -> Nginx 1.27 SPA + API reverse proxy
+│   └── nginx.conf                   # Nginx SPA routing & /api, /health proxy config
+├── Dockerfile.backend               # Python 3.13-slim FastAPI + Uvicorn container
+├── docker-compose.yml               # Full-stack backend + frontend orchestration with persistent volumes
 ├── .env.example                     # Environment variable template
 ├── pyproject.toml                   # Project metadata, dependencies, and pytest config
 ├── requirements.txt                 # Pinned minimum dependency list
@@ -244,11 +265,22 @@ Edit `.env` and set your `GEMINI_API_KEY`:
 python -m app.rag.ingest
 ```
 
-### 5. Start the FastAPI Server
+### 5. Start the Backend & React Frontend (Local Dev)
 ```bash
+# Terminal 1 — FastAPI backend (Swagger UI at http://127.0.0.1:8000/docs)
 uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+
+# Terminal 2 — React + Vite dashboard (http://127.0.0.1:5173)
+cd frontend && npm install && npm run dev
 ```
-Open **Swagger UI** at **http://127.0.0.1:8000/docs** (or health check at **http://127.0.0.1:8000/health**).
+
+### 6. Or Run the Full Stack with Docker Compose
+```bash
+docker compose up --build
+```
+- **React Dashboard:** http://localhost:3000
+- **FastAPI Swagger UI:** http://localhost:8000/docs
+- **Architecture & Demo Guide:** See [docs/ARCHITECTURE.md](file:///Users/macbook/Desktop/AI%20Custom%20Support%20Agent/docs/ARCHITECTURE.md)
 
 ---
 

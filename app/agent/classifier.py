@@ -61,13 +61,15 @@ def heuristic_classify(
 ) -> IntentClassification:
     """Fast deterministic fallback classifier used if Gemini structured output fails."""
     lower = message.lower()
-    order_id = _extract_order_id_regex(message)
-    if order_id is None and history:
+    explicit_order_id = _extract_order_id_regex(message)
+    inherited_order_id: str | None = None
+    if explicit_order_id is None and history:
         for turn in reversed(history[-4:]):
             found = _extract_order_id_regex(turn.get("content", ""))
             if found:
-                order_id = found
+                inherited_order_id = found
                 break
+    order_id = explicit_order_id or inherited_order_id
 
     if any(
         kw in lower
@@ -82,7 +84,7 @@ def heuristic_classify(
         )
 
     is_general_policy_phrasing = (
-        order_id is None
+        explicit_order_id is None
         and "ticket" not in lower
         and any(
             phrase in lower
@@ -137,7 +139,9 @@ def heuristic_classify(
             reasoning="Fallback heuristic matched general cancellation policy question.",
         )
 
-    if order_id or any(kw in lower for kw in ("where is my order", "order status", "tracking", "my orders")):
+    if explicit_order_id or any(
+        kw in lower for kw in ("where is my order", "order status", "tracking", "my orders")
+    ):
         return IntentClassification(
             intent="order_status",
             confidence=0.8,
@@ -158,7 +162,7 @@ def heuristic_classify(
             return IntentClassification(
                 intent="policy_question",
                 confidence=0.8,
-                order_id=order_id,
+                order_id=None,
                 policy_category=category,
                 reasoning=f"Fallback heuristic matched {category} policy keywords.",
             )
@@ -176,10 +180,15 @@ def classify_intent(
     message: str,
     history: list[dict[str, str]] | None = None,
 ) -> IntentClassification:
-    """Classify customer intent using Gemini structured JSON output, with heuristic fallback."""
+    """Classify customer intent quickly; use Gemini structured output only when ambiguous."""
+    fast_result = heuristic_classify(message, history=history)
+    # Fast-path unambiguous high-confidence intents to save a full LLM round-trip & quota.
+    if fast_result.confidence >= 0.8:
+        return fast_result
+
     settings = get_settings()
     if not settings.is_gemini_configured:
-        return heuristic_classify(message, history=history)
+        return fast_result
 
     context_lines: list[str] = []
     if history:
@@ -209,20 +218,22 @@ def classify_intent(
                 thinking_config=types.ThinkingConfig(
                     thinking_level=types.ThinkingLevel.LOW
                 ),
+                automatic_function_calling=types.AutomaticFunctionCallingConfig(
+                    disable=True
+                ),
                 response_mime_type="application/json",
                 response_schema=IntentClassification,
             ),
         )
         raw_text = (response.text or "").strip()
         if not raw_text:
-            return heuristic_classify(message, history=history)
+            return fast_result
 
         result = IntentClassification.model_validate_json(raw_text)
         if result.order_id:
             result.order_id = result.order_id.strip().lstrip("#").upper()
         else:
-            # Ensure explicit ORD-XXXX mentioned in text is never missed.
             result.order_id = _extract_order_id_regex(message)
         return result
     except Exception:
-        return heuristic_classify(message, history=history)
+        return fast_result

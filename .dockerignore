@@ -1,0 +1,13 @@
+.git
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.env
+*.db
+*.db-shm
+*.db-wal
+data/chroma
+frontend/node_modules
+frontend/dist
+.DS_Store

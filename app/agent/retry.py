@@ -25,26 +25,29 @@ RETRYABLE_MESSAGE_HINTS = (
 
 def is_retryable_error(exc: Exception) -> bool:
     """Return True if an exception represents a transient network or upstream LLM error."""
+    msg = str(getattr(exc, "message", "") or exc).lower()
+    # Daily quota exhaustion will not recover in seconds — fail fast to error_fallback.
+    if "exceeded your current quota" in msg or "per day" in msg:
+        return False
+
     if isinstance(exc, genai_errors.APIError):
         code = getattr(exc, "code", None)
         if code in RETRYABLE_HTTP_CODES:
             return True
-        msg = str(getattr(exc, "message", "") or exc).lower()
         return any(hint in msg for hint in RETRYABLE_MESSAGE_HINTS)
 
     if isinstance(exc, (TimeoutError, ConnectionError)):
         return True
 
-    msg = str(exc).lower()
     return any(hint in msg for hint in RETRYABLE_MESSAGE_HINTS)
 
 
 def call_with_retry(
     fn: Callable[[], T],
     *,
-    max_attempts: int = 3,
-    base_delay: float = 0.75,
-    max_delay: float = 6.0,
+    max_attempts: int = 2,
+    base_delay: float = 0.5,
+    max_delay: float = 4.0,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> tuple[T, int]:
     """Execute `fn` with exponential backoff on transient failures.
