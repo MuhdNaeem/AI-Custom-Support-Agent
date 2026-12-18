@@ -25,8 +25,11 @@ from app.agent.nodes import (
 )
 from app.agent.state import AgentState
 from app.config import get_settings
+from app.observability.logging import get_logger
+from app.observability.metrics import metrics_tracker
 from app.schemas import Citation, GuardrailEvent, PendingAction, ToolCallRecord
 
+logger = get_logger("app.agent")
 _GRAPH_CACHE: dict[str, tuple[sqlite3.Connection, Any]] = {}
 
 
@@ -278,7 +281,32 @@ def run_support_agent(
     result = compiled.invoke(initial_state, config=config)
     snapshot = compiled.get_state(config={"configurable": {"thread_id": conversation_id}})
     pending_action = _extract_interrupt_action(result=result, snapshot=snapshot)
-    return _state_to_run_result(result, pending_action=pending_action)
+    run_result = _state_to_run_result(result, pending_action=pending_action)
+
+    metrics_tracker.record_agent_run(
+        intent=run_result.intent,
+        nodes_executed=run_result.nodes_executed,
+        tool_names=[tc.name for tc in run_result.tool_calls],
+        guardrail_rules=[ge.rule for ge in run_result.guardrail_events],
+        retry_count=run_result.retry_count,
+        requires_approval=run_result.requires_approval,
+    )
+    logger.info(
+        "agent_run_completed",
+        extra={
+            "context": {
+                "conversation_id": conversation_id,
+                "intent": run_result.intent,
+                "nodes_executed": run_result.nodes_executed,
+                "tools_called": [tc.name for tc in run_result.tool_calls],
+                "guardrail_rules": [ge.rule for ge in run_result.guardrail_events],
+                "citations_count": len(run_result.citations),
+                "retry_count": run_result.retry_count,
+                "requires_approval": run_result.requires_approval,
+            }
+        },
+    )
+    return run_result
 
 
 def resume_support_agent(
@@ -307,4 +335,27 @@ def resume_support_agent(
     )
     snapshot = compiled.get_state(config={"configurable": {"thread_id": conversation_id}})
     pending_action = _extract_interrupt_action(result=result, snapshot=snapshot)
-    return _state_to_run_result(result, pending_action=pending_action)
+    run_result = _state_to_run_result(result, pending_action=pending_action)
+
+    metrics_tracker.record_agent_run(
+        intent=run_result.intent,
+        nodes_executed=run_result.nodes_executed,
+        tool_names=[tc.name for tc in run_result.tool_calls],
+        guardrail_rules=[ge.rule for ge in run_result.guardrail_events],
+        retry_count=run_result.retry_count,
+        requires_approval=run_result.requires_approval,
+        resumed=True,
+        approved=approved,
+    )
+    logger.info(
+        "agent_hitl_resumed",
+        extra={
+            "context": {
+                "conversation_id": conversation_id,
+                "approved": approved,
+                "nodes_executed": run_result.nodes_executed,
+                "tools_called": [tc.name for tc in run_result.tool_calls],
+            }
+        },
+    )
+    return run_result

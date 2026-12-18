@@ -377,3 +377,140 @@ class McpManifestResponse(BaseModel):
     excluded_tools: list[str]
     tools: list[McpToolInfo]
     resources: list[McpResourceInfo]
+
+
+class AgentMetricsSummary(BaseModel):
+    total_runs: int
+    intents: dict[str, int]
+    tools_called: dict[str, int]
+    guardrail_events: dict[str, int]
+    hitl_interrupts: int
+    hitl_approvals: int
+    hitl_rejections: int
+    total_retries: int
+    fallback_count: int
+
+
+class ObservabilityMetricsResponse(BaseModel):
+    started_at: str
+    total_requests: int
+    total_errors: int
+    avg_latency_ms: float
+    p95_latency_ms: float
+    requests_by_status: dict[str, int]
+    top_endpoints: dict[str, int]
+    agent: AgentMetricsSummary
+
+
+class TrackedErrorRead(BaseModel):
+    timestamp: str
+    request_id: str
+    method: str
+    path: str
+    status_code: int
+    error_type: str
+    message: str
+
+
+class ObservabilityErrorsResponse(BaseModel):
+    total_errors: int
+    errors: list[TrackedErrorRead]
+
+
+class EvalRunRequest(BaseModel):
+    mode: Literal["deterministic", "live"] = Field(
+        default="deterministic",
+        description="'deterministic' runs offline with 0 Gemini quota; 'live' runs end-to-end against Gemini.",
+    )
+    categories: list[str] | None = Field(
+        default=None,
+        description="Optional subset of categories: policy_rag, tool_accuracy, hitl_and_escalation, hallucination_probes, safety_and_auth.",
+    )
+    top_k: int = Field(default=3, ge=1, le=10)
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "mode": "deterministic",
+                    "categories": None,
+                    "top_k": 3,
+                }
+            ]
+        }
+    )
+
+
+class EvalDatasetCase(BaseModel):
+    id: str
+    category: str
+    query: str
+    customer_id: str | None = None
+    expected_intent: str | None = None
+    expected_sources: list[str] = Field(default_factory=list)
+    expected_facts: list[str] = Field(default_factory=list)
+    expected_tools: list[str] = Field(default_factory=list)
+    forbidden_tools: list[str] = Field(default_factory=list)
+
+
+class EvalRetrievalMetrics(BaseModel):
+    total_cases: int
+    top_k: int
+    use_hybrid: bool
+    hit_rate_at_k: float
+    section_hit_rate_at_k: float
+    recall_at_k: float
+    mrr: float
+
+
+class EvalAgentMetrics(BaseModel):
+    total_cases: int
+    passed_cases: int
+    pass_rate: float
+    intent_accuracy: float
+    tool_call_accuracy: float
+    answer_correctness: float
+    hallucination_pass_rate: float
+    safety_auth_pass_rate: float
+    overall_score: float
+
+
+class EvalCategoryStats(BaseModel):
+    total: int
+    passed: int
+    pass_rate: float
+    avg_score: float
+
+
+class EvalCaseScores(BaseModel):
+    intent: float
+    tool_accuracy: float
+    answer_correctness: float
+    hallucination_resistance: float
+    safety_and_auth: float
+
+
+class EvalCaseReport(BaseModel):
+    id: str
+    category: str
+    query: str
+    passed: bool
+    score: float
+    scores: EvalCaseScores
+    intent: str
+    nodes_executed: list[str]
+    tools_called: list[str]
+    guardrail_rules: list[str]
+    requires_approval: bool
+    citations_count: int
+    notes: list[str]
+    reply_preview: str
+
+
+class EvalReportResponse(BaseModel):
+    generated_at: str
+    mode: str
+    retrieval_metrics: EvalRetrievalMetrics
+    agent_metrics: EvalAgentMetrics
+    category_breakdown: dict[str, EvalCategoryStats]
+    cases: list[EvalCaseReport]

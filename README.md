@@ -32,8 +32,12 @@ The **Gemini API** is the only paid dependency; embeddings, vector search, persi
   - Persistent LangGraph SQLite checkpointing (`SqliteSaver`, `CHECKPOINT_DB_PATH`) and `GET /api/conversations/{conversation_id}/state`
   - True runtime Human-in-the-Loop (HITL) `interrupt()` gate before `cancel_order`, resumable via `POST /api/chat/{conversation_id}/approve` or natural-language `"yes"`/`"no"` on `POST /api/chat`
   - Model Context Protocol (`MCPServer` v2) server (`python -m app.mcp.server`) exposing read/ticket/RAG tools and policy resources plus `GET /api/mcp/manifest`
-- [ ] **Phase 5 — Evaluation & Production Readiness** *(end-to-end answer/tool accuracy evaluation, structured logging)*
-- [ ] **Phase 6 — Dashboard & Presentation** *(Streamlit UI, ticket/analytics views, Dockerization)*
+- [x] **Phase 5 — Evaluation & Production Readiness**
+  - Structured JSON logging (`JsonFormatter`), `X-Request-ID` & `X-Process-Time-Ms` middleware, operational metrics (`GET /api/observability/metrics`), and sanitized error tracking (`GET /api/observability/errors`)
+  - 20-scenario agent evaluation dataset (`data/eval/agent_eval.json`) spanning policy RAG, tool accuracy, HITL/escalation, hallucination probes, and adversarial security/authorization tests
+  - Unified evaluation runner (`app/eval/runner.py`, `app/eval/scorers.py`) supporting offline `deterministic` and `live` Gemini modes plus persisted reports (`data/eval/latest_report.json`)
+  - Evaluation API endpoints (`GET /api/eval/dataset`, `POST /api/eval/run`, `GET /api/eval/latest`) and automated Pytest coverage (38 tests)
+- [ ] **Phase 6 — Dashboard & Presentation** *(React + TypeScript + Vite + Tailwind CSS web app, live trace/HITL UI, tickets & evaluation dashboard, Docker Compose)*
 
 ---
 
@@ -81,7 +85,7 @@ flowchart LR
 | Embeddings | `sentence-transformers` (`all-MiniLM-L6-v2`) | Free, local, L2-normalized, cache-first loading |
 | Relational Database | SQLite + SQLAlchemy 2.0 | Customers, orders, support tickets, conversations, and messages |
 | Validation & Config | Pydantic v2 + `pydantic-settings` | Typed `.env` loading and request/response schemas |
-| Testing | Pytest + FastAPI `TestClient` | Isolated temp SQLite, checkpointer & ChromaDB fixtures (32 tests) |
+| Testing | Pytest + FastAPI `TestClient` | Isolated temp SQLite, checkpointer & ChromaDB fixtures (38 tests) |
 
 ---
 
@@ -148,8 +152,15 @@ flowchart LR
 │   │   ├── retry.py                 # Exponential backoff retry wrapper for transient LLM errors
 │   │   ├── nodes.py                 # 7 LangGraph nodes, HITL interrupt() gate & conditional routers
 │   │   └── graph.py                 # SqliteSaver-backed StateGraph, run/resume & thread inspection
+│   ├── eval/
+│   │   ├── scorers.py               # Intent, tool, answer, hallucination & safety/auth scorers
+│   │   └── runner.py                # Unified deterministic/live evaluation runner & CLI
 │   ├── mcp/
 │   │   └── server.py                # Standalone MCP v2 server (stdio) + manifest helper
+│   ├── observability/
+│   │   ├── logging.py               # Structured JSON logger with request_id & secret redaction
+│   │   ├── metrics.py               # Thread-safe HTTP latency, error & agent telemetry tracker
+│   │   └── middleware.py            # X-Request-ID correlation, timing & unhandled error capture
 │   ├── rag/
 │   │   ├── chunker.py               # Frontmatter parser & section-aware Markdown chunker
 │   │   ├── embeddings.py            # Cached local SentenceTransformer embeddings
@@ -158,9 +169,11 @@ flowchart LR
 │   │   ├── retriever.py             # Semantic + hybrid search with metadata filtering
 │   │   └── evaluator.py             # Hit@K, Section Hit@K, Recall@K, and MRR evaluator & CLI
 │   ├── routers/
-│   │   ├── agent.py                 # /api/agent/classify and /api/agent/graph endpoints
-│   │   ├── chat.py                  # /api/chat and /api/conversations endpoints
+│   │   ├── agent.py                 # /api/agent/{classify,graph} and /api/mcp/manifest endpoints
+│   │   ├── chat.py                  # /api/chat, /api/chat/{id}/approve & /api/conversations endpoints
+│   │   ├── evaluation.py            # /api/eval/{dataset,run,latest} endpoints
 │   │   ├── knowledge.py             # /api/knowledge/{stats,ingest,search,evaluate} endpoints
+│   │   ├── observability.py         # /api/observability/{metrics,errors} endpoints
 │   │   ├── orders.py                # /api/orders endpoints
 │   │   └── tickets.py               # /api/tickets endpoints
 │   └── services/
@@ -172,13 +185,16 @@ flowchart LR
 ├── data/
 │   ├── policies/                    # 6 Markdown company policy documents
 │   └── eval/
+│       ├── agent_eval.json          # 20 representative end-to-end agent & safety eval scenarios
+│       ├── latest_report.json       # Most recent persisted unified evaluation report
 │       └── retrieval_eval.json      # 12 labeled retrieval evaluation cases
 ├── tests/
-│   ├── conftest.py                  # Isolated seeded SQLite & TestClient fixtures
+│   ├── conftest.py                  # Isolated seeded SQLite, checkpointer & TestClient fixtures
 │   ├── test_orders_and_tickets.py   # Health, order, cancellation, and ticket API tests
 │   ├── test_chat_and_tools.py       # Multi-turn history, tool executor, and mocked Gemini tool tests
 │   ├── test_langgraph_agent.py      # LangGraph routing, escalation, retries, fallback & tool isolation tests
 │   ├── test_phase4_advanced.py      # Guardrails, auth, memory, checkpointing, HITL approve/reject & MCP tests
+│   ├── test_phase5_eval_and_observability.py  # JSON logging, metrics, error tracking & evaluation suite tests
 │   └── test_rag_pipeline.py         # Chunking, ChromaDB search/filtering, eval, and RAG chat tests
 ├── .env.example                     # Environment variable template
 ├── pyproject.toml                   # Project metadata, dependencies, and pytest config
@@ -220,6 +236,7 @@ Edit `.env` and set your `GEMINI_API_KEY`:
 | `RAG_TOP_K` | `4` | Default number of chunks returned by search |
 | `CHECKPOINT_DB_PATH` | `./checkpoints.db` | Local SQLite database storing LangGraph checkpoints & HITL state |
 | `MEMORY_WINDOW_TURNS` | `8` | Max recent messages kept verbatim before older turns are summarized |
+| `LOG_LEVEL` | `INFO` | Structured JSON logging verbosity (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
 
 ### 4. Ingest the Policy Knowledge Base
 *(First run downloads `all-MiniLM-L6-v2` ~90 MB once into your local Hugging Face cache.)*
@@ -259,6 +276,15 @@ Open **Swagger UI** at **http://127.0.0.1:8000/docs** (or health check at **http
 | `GET` | `/api/conversations/{conversation_id}` | Fetch full ordered message history for a conversation |
 | `GET` | `/api/conversations/{conversation_id}/state` | Inspect persisted LangGraph SQLite checkpoint state, memory summary, and pending approvals |
 | `DELETE` | `/api/conversations/{conversation_id}` | Delete a conversation and its messages |
+
+### Evaluation & Observability
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `GET` | `/api/eval/dataset` | List the 20 representative agent & safety evaluation cases (optional `category` filter) |
+| `POST` | `/api/eval/run` | Execute the unified retrieval + agent evaluation suite (`deterministic` or `live`) and save report |
+| `GET` | `/api/eval/latest` | Fetch the latest saved evaluation report (`retrieval_metrics`, `agent_metrics`, `category_breakdown`) |
+| `GET` | `/api/observability/metrics` | Live HTTP latency, request counts, error totals, and LangGraph agent telemetry |
+| `GET` | `/api/observability/errors` | Recent tracked server errors with correlated `X-Request-ID` |
 
 ### Knowledge Base (RAG)
 | Method | Endpoint | Description |
@@ -311,9 +337,16 @@ To reset mock orders/tickets back to the original seeded state, remove `support_
 
 ## Testing & Evaluation
 
-Run the full automated test suite (32 tests using isolated temporary SQLite, checkpointer & ChromaDB directories — no live Gemini API calls required):
+Run the full automated test suite (38 tests using isolated temporary SQLite, checkpointer & ChromaDB directories — no live Gemini API calls required):
 ```bash
 pytest -v
+```
+
+Run the unified Phase 5 evaluation benchmark (retrieval + intent + tools + answers + hallucinations + safety/auth):
+```bash
+python -m app.eval.runner --mode deterministic
+# Or run live end-to-end against the Gemini API:
+python -m app.eval.runner --mode live
 ```
 
 Run the standalone Model Context Protocol (MCP) server over stdio for MCP clients:

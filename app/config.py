@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     checkpoint_db_path: str = "./checkpoints.db"
     memory_window_turns: int = 8
 
+    # Phase 5 — Observability & Logging
+    log_level: str = "INFO"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

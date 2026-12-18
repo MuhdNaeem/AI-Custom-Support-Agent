@@ -7,14 +7,17 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.database import SessionLocal, init_db
-from app.routers import agent, chat, knowledge, orders, tickets
+from app.observability.logging import configure_logging
+from app.observability.middleware import ObservabilityMiddleware
+from app.routers import agent, chat, evaluation, knowledge, observability, orders, tickets
 from app.schemas import HealthResponse
 from app.seed import seed_database
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize SQLite tables and seed sample e-commerce data on startup."""
+    """Configure structured logging, initialize SQLite tables, and seed sample data."""
+    configure_logging(get_settings().log_level)
     init_db()
     with SessionLocal() as db:
         seed_database(db)
@@ -38,6 +41,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(ObservabilityMiddleware)
 
 
 @app.get("/", tags=["System"])
@@ -64,6 +68,8 @@ def health_check() -> HealthResponse:
 
 app.include_router(agent.router)
 app.include_router(chat.router)
+app.include_router(evaluation.router)
 app.include_router(knowledge.router)
+app.include_router(observability.router)
 app.include_router(orders.router)
 app.include_router(tickets.router)
