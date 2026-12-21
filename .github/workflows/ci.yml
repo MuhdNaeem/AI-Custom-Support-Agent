@@ -24,6 +24,14 @@ jobs:
           pip install -r requirements.txt
           pip install pytest httpx
 
+      - name: Seed database & ingest policy knowledge base
+        env:
+          APP_ENV: test
+          GEMINI_API_KEY: ""
+        run: |
+          python -m app.seed || true
+          python -m app.rag.ingest
+
       - name: Run pytest
         env:
           APP_ENV: test
