@@ -35,10 +35,9 @@ _orig_create_app = gr_routes.App.create_app
 
 def _patched_create_app(*args, **kwargs):
     app_instance = _orig_create_app(*args, **kwargs)
-    api_routes = [r for r in fastapi_app.routes if getattr(r, "path", "") != "/"]
-    app_instance.router.routes[:0] = api_routes
-    app_instance.openapi_schema = None
-    print(f"Mounted {len(api_routes)} FastAPI routes on Gradio App", flush=True)
+    # Gradio 5 SSR forwards /gradio_api/* directly to Python FastAPI, bypassing the SPA.
+    app_instance.mount("/gradio_api/backend", fastapi_app)
+    print("Mounted FastAPI backend at /gradio_api/backend", flush=True)
     return app_instance
 
 

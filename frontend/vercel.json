@@ -2,11 +2,11 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://naeemkhilji-aisupportagent.hf.space/api/:path*"
+      "destination": "https://naeemkhilji-aisupportagent.hf.space/gradio_api/backend/api/:path*"
     },
     {
       "source": "/health",
-      "destination": "https://naeemkhilji-aisupportagent.hf.space/health"
+      "destination": "https://naeemkhilji-aisupportagent.hf.space/gradio_api/backend/health"
     }
   ]
 }
