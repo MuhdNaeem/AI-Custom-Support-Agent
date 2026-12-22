@@ -1,4 +1,4 @@
-"""Hugging Face Spaces (ZeroGPU Gradio SDK) entrypoint serving FastAPI + Gradio on port 7860."""
+"""Hugging Face Spaces (ZeroGPU Gradio SDK) entrypoint serving FastAPI + Gradio."""
 
 import os
 import subprocess
@@ -16,9 +16,33 @@ except Exception as exc:
 subprocess.run([sys.executable, "-m", "app.rag.ingest"], check=True)
 
 import gradio as gr
+import gradio.routes as gr_routes
 import spaces
 
+from app.database import SessionLocal, init_db
 from app.main import app as fastapi_app
+from app.seed import seed_database
+
+# Ensure SQLite DB tables and seed data exist
+init_db()
+with SessionLocal() as _db:
+    seed_database(_db)
+
+# Hook Gradio's App.create_app so FastAPI routes (/api/*, /health, /docs, /openapi.json)
+# are registered BEFORE Gradio's SPA catch-all route.
+_orig_create_app = gr_routes.App.create_app
+
+
+def _patched_create_app(*args, **kwargs):
+    app_instance = _orig_create_app(*args, **kwargs)
+    api_routes = [r for r in fastapi_app.routes if getattr(r, "path", "") != "/"]
+    app_instance.router.routes[:0] = api_routes
+    app_instance.openapi_schema = None
+    print(f"Mounted {len(api_routes)} FastAPI routes on Gradio App", flush=True)
+    return app_instance
+
+
+gr_routes.App.create_app = _patched_create_app
 
 
 @spaces.GPU
@@ -40,31 +64,8 @@ with gr.Blocks(title="AI Customer Support Agent API") as demo:
 
 
 if __name__ == "__main__":
-    # Attach FastAPI backend routes directly onto Gradio's internal FastAPI app
-    # so ZeroGPU detects @spaces.GPU during demo.launch() on a single port (7860).
     demo.queue()
     demo.launch(
         server_name="0.0.0.0",
         server_port=int(os.getenv("PORT", "7860")),
-        prevent_thread_lock=True,
     )
-    # Attach all FastAPI routes (/api/*, /health, /docs, /openapi.json) onto
-    # Gradio's actual running FastAPI app BEFORE its catch-all route.
-    target_app = getattr(demo, "server_app", None) or getattr(demo, "app", None)
-    if target_app is not None:
-        api_routes = [r for r in fastapi_app.routes if getattr(r, "path", "") != "/"]
-        target_app.router.routes[:0] = api_routes
-        target_app.openapi_schema = None
-        print(f"Injected {len(api_routes)} FastAPI routes onto {type(target_app).__name__}", flush=True)
-    else:
-        print(f"WARNING: Could not find Gradio FastAPI app; attrs={[a for a in dir(demo) if 'app' in a]}", flush=True)
-    # Ensure SQLite DB tables and seed data exist
-    try:
-        from app.database import SessionLocal, init_db
-        from app.seed import seed_database
-        init_db()
-        with SessionLocal() as _db:
-            seed_database(_db)
-    except Exception as exc:
-        print(f"DB init notice: {exc}", flush=True)
-    demo.block_thread()
