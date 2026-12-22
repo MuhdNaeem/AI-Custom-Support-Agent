@@ -1,4 +1,4 @@
-"""Hugging Face Spaces entrypoint serving the FastAPI backend + ZeroGPU-compatible status UI."""
+"""Hugging Face Spaces (ZeroGPU Gradio SDK) entrypoint serving FastAPI + Gradio on port 7860."""
 
 import os
 import subprocess
@@ -15,19 +15,16 @@ except Exception as exc:
 
 subprocess.run([sys.executable, "-m", "app.rag.ingest"], check=True)
 
+import gradio as gr
+import spaces
+
 from app.main import app as fastapi_app
 
-try:
-    import spaces
 
-    @spaces.GPU
-    def _gpu_ping() -> str:
-        return "Backend ready"
-except Exception:
-    def _gpu_ping() -> str:
-        return "Backend ready"
+@spaces.GPU
+def _gpu_ping() -> str:
+    return "Backend ready"
 
-import gradio as gr
 
 with gr.Blocks(title="AI Customer Support Agent API") as demo:
     gr.Markdown(
@@ -41,9 +38,18 @@ with gr.Blocks(title="AI Customer Support Agent API") as demo:
     ping_out = gr.Textbox(label="Status", interactive=False)
     ping_btn.click(fn=_gpu_ping, outputs=ping_out)
 
-# Keep all FastAPI routes (/api/*, /health, /docs) directly at root
-app = gr.mount_gradio_app(fastapi_app, demo, path="/status")
 
 if __name__ == "__main__":
+    # Attach FastAPI backend routes directly onto Gradio's internal FastAPI app
+    # so ZeroGPU detects @spaces.GPU during demo.launch() on a single port (7860).
     demo.queue()
-    demo.launch(server_name="0.0.0.0", server_port=int(os.getenv("PORT", "7860")), app=app) if False else None
+    demo.launch(
+        server_name="0.0.0.0",
+        server_port=int(os.getenv("PORT", "7860")),
+        prevent_thread_lock=True,
+    )
+    # Include all FastAPI routes (/api/*, /health, /docs) on the running Gradio FastAPI app
+    if getattr(demo, "app", None) is not None:
+        demo.app.include_router(fastapi_app.router)
+        demo.app.openapi_schema = None
+    demo.block_thread()
