@@ -48,8 +48,19 @@ if __name__ == "__main__":
         server_port=int(os.getenv("PORT", "7860")),
         prevent_thread_lock=True,
     )
-    # Include all FastAPI routes (/api/*, /health, /docs) on the running Gradio FastAPI app
+    # Prepend all FastAPI routes (/api/*, /health, /docs, /openapi.json) BEFORE
+    # Gradio's catch-all so the React 19 UI receives real FastAPI JSON responses.
     if getattr(demo, "app", None) is not None:
-        demo.app.include_router(fastapi_app.router)
+        api_routes = [r for r in fastapi_app.routes if getattr(r, "path", "") != "/"]
+        demo.app.router.routes[:0] = api_routes
         demo.app.openapi_schema = None
+        # Ensure SQLite DB tables and seed data exist
+        try:
+            from app.database import SessionLocal, init_db
+            from app.seed import seed_database
+            init_db()
+            with SessionLocal() as _db:
+                seed_database(_db)
+        except Exception as exc:
+            print(f"DB init notice: {exc}", flush=True)
     demo.block_thread()
