@@ -1,3 +1,9 @@
+---
+title: AISupportAgent
+sdk: gradio
+app_file: space_app.py
+---
+
 # AI Customer Support Agent
 
 A production-style, stateful, tool-using AI customer support backend for a simulated e-commerce store — built with **FastAPI**, **LangGraph**, **Google Gemini API** (structured outputs & native function calling), **SQLite (SQLAlchemy 2.0)**, **ChromaDB**, and local **Sentence Transformers** embeddings.
