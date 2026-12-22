@@ -1,4 +1,4 @@
-"""Hugging Face Spaces entrypoint serving the FastAPI backend on port 7860."""
+"""Hugging Face Spaces entrypoint serving the FastAPI backend + status UI."""
 
 import os
 import subprocess
@@ -19,7 +19,17 @@ from app.main import app as fastapi_app
 
 app = fastapi_app
 
-# Optional tiny Gradio status page at /status if Gradio is compatible
+# Optional ZeroGPU compatibility marker when Space hardware is set to zero-a10g
+try:
+    import spaces
+
+    @spaces.GPU
+    def _gpu_warmup() -> str:
+        return "ready"
+except Exception:
+    pass
+
+# Mount Gradio status page at /status (keeping /api/*, /health, /docs on FastAPI)
 try:
     import gradio as gr
 
@@ -36,10 +46,3 @@ try:
     demo = info_ui
 except Exception as exc:
     print(f"Gradio mount skipped (serving pure FastAPI): {exc}", flush=True)
-
-if __name__ == "__main__":
-    import uvicorn
-
-    port = int(os.getenv("PORT", "7860"))
-    print(f"Starting FastAPI backend on 0.0.0.0:{port}", flush=True)
-    uvicorn.run(app, host="0.0.0.0", port=port)
