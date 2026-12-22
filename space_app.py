@@ -48,19 +48,23 @@ if __name__ == "__main__":
         server_port=int(os.getenv("PORT", "7860")),
         prevent_thread_lock=True,
     )
-    # Prepend all FastAPI routes (/api/*, /health, /docs, /openapi.json) BEFORE
-    # Gradio's catch-all so the React 19 UI receives real FastAPI JSON responses.
-    if getattr(demo, "app", None) is not None:
+    # Attach all FastAPI routes (/api/*, /health, /docs, /openapi.json) onto
+    # Gradio's actual running FastAPI app BEFORE its catch-all route.
+    target_app = getattr(demo, "server_app", None) or getattr(demo, "app", None)
+    if target_app is not None:
         api_routes = [r for r in fastapi_app.routes if getattr(r, "path", "") != "/"]
-        demo.app.router.routes[:0] = api_routes
-        demo.app.openapi_schema = None
-        # Ensure SQLite DB tables and seed data exist
-        try:
-            from app.database import SessionLocal, init_db
-            from app.seed import seed_database
-            init_db()
-            with SessionLocal() as _db:
-                seed_database(_db)
-        except Exception as exc:
-            print(f"DB init notice: {exc}", flush=True)
+        target_app.router.routes[:0] = api_routes
+        target_app.openapi_schema = None
+        print(f"Injected {len(api_routes)} FastAPI routes onto {type(target_app).__name__}", flush=True)
+    else:
+        print(f"WARNING: Could not find Gradio FastAPI app; attrs={[a for a in dir(demo) if 'app' in a]}", flush=True)
+    # Ensure SQLite DB tables and seed data exist
+    try:
+        from app.database import SessionLocal, init_db
+        from app.seed import seed_database
+        init_db()
+        with SessionLocal() as _db:
+            seed_database(_db)
+    except Exception as exc:
+        print(f"DB init notice: {exc}", flush=True)
     demo.block_thread()
