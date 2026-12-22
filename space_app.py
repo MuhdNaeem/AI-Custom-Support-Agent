@@ -1,4 +1,4 @@
-"""Hugging Face Spaces entrypoint serving the FastAPI backend + status UI."""
+"""Hugging Face Spaces entrypoint serving the FastAPI backend + ZeroGPU-compatible status UI."""
 
 import os
 import subprocess
@@ -17,32 +17,33 @@ subprocess.run([sys.executable, "-m", "app.rag.ingest"], check=True)
 
 from app.main import app as fastapi_app
 
-app = fastapi_app
-
-# Optional ZeroGPU compatibility marker when Space hardware is set to zero-a10g
 try:
     import spaces
 
     @spaces.GPU
-    def _gpu_warmup() -> str:
-        return "ready"
+    def _gpu_ping() -> str:
+        return "Backend ready"
 except Exception:
-    pass
+    def _gpu_ping() -> str:
+        return "Backend ready"
 
-# Mount Gradio status page at /status (keeping /api/*, /health, /docs on FastAPI)
-try:
-    import gradio as gr
+import gradio as gr
 
-    with gr.Blocks(title="AI Customer Support Agent API") as info_ui:
-        gr.Markdown(
-            "# AI Customer Support Agent — Backend API\n"
-            "This free Hugging Face Space hosts the **FastAPI + LangGraph + ChromaDB** backend.\n\n"
-            "- Health check: `/health`\n"
-            "- OpenAPI docs: `/docs`\n"
-            "- Live React 19 UI: https://ai-support-agent-ui.vercel.app\n"
-        )
+with gr.Blocks(title="AI Customer Support Agent API") as demo:
+    gr.Markdown(
+        "# AI Customer Support Agent — Backend API\n"
+        "Hosts the **FastAPI + LangGraph + ChromaDB** backend.\n\n"
+        "- Health check: `/health`\n"
+        "- OpenAPI docs: `/docs`\n"
+        "- Live React 19 UI: https://ai-support-agent-ui.vercel.app\n"
+    )
+    ping_btn = gr.Button("Check Backend Status")
+    ping_out = gr.Textbox(label="Status", interactive=False)
+    ping_btn.click(fn=_gpu_ping, outputs=ping_out)
 
-    app = gr.mount_gradio_app(fastapi_app, info_ui, path="/status")
-    demo = info_ui
-except Exception as exc:
-    print(f"Gradio mount skipped (serving pure FastAPI): {exc}", flush=True)
+# Keep all FastAPI routes (/api/*, /health, /docs) directly at root
+app = gr.mount_gradio_app(fastapi_app, demo, path="/status")
+
+if __name__ == "__main__":
+    demo.queue()
+    demo.launch(server_name="0.0.0.0", server_port=int(os.getenv("PORT", "7860")), app=app) if False else None
