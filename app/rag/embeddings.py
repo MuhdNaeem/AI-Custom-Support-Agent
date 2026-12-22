@@ -1,5 +1,6 @@
 """Local sentence-transformers embedding wrapper with caching."""
 
+import os
 from functools import lru_cache
 
 from sentence_transformers import SentenceTransformer
@@ -11,10 +12,11 @@ from app.config import get_settings
 def get_embedding_model(model_name: str | None = None) -> SentenceTransformer:
     """Load and cache a local SentenceTransformer model, preferring local cache first."""
     resolved = model_name or get_settings().embedding_model
+    device = os.getenv("EMBEDDING_DEVICE") or "cpu"
     try:
-        return SentenceTransformer(resolved, local_files_only=True)
+        return SentenceTransformer(resolved, device=device, local_files_only=True)
     except Exception:
-        return SentenceTransformer(resolved)
+        return SentenceTransformer(resolved, device=device)
 
 
 def embed_texts(texts: list[str], model_name: str | None = None) -> list[list[float]]:

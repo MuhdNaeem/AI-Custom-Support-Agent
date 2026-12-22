@@ -6,6 +6,7 @@ import sys
 
 os.environ.setdefault("HOME", "/tmp")
 os.environ.setdefault("HF_HOME", "/tmp/hf_cache")
+os.environ.setdefault("EMBEDDING_DEVICE", "cpu")
 
 # Seed database and ingest policy knowledge base once on cold start
 try:
