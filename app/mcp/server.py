@@ -7,7 +7,10 @@ Run standalone over stdio:
 from pathlib import Path
 from typing import Any
 
-from mcp.server.mcpserver import MCPServer
+try:
+    from mcp.server.mcpserver import MCPServer
+except ImportError:  # mcp 1.x compatibility
+    from mcp.server.fastmcp import FastMCP as MCPServer
 
 from app.config import get_settings
 from app.database import SessionLocal, init_db
