@@ -186,13 +186,18 @@ def generate_support_reply(
                     result=tool_result,
                 )
             )
-            response_parts.append(
-                types.Part.from_function_response(
+            try:
+                fr_part = types.Part.from_function_response(
                     name=tool_name,
                     response=tool_result,
                     id=fc.id,
                 )
-            )
+            except TypeError:
+                fr_part = types.Part.from_function_response(
+                    name=tool_name,
+                    response=tool_result,
+                )
+            response_parts.append(fr_part)
 
         contents.append(types.Content(role="user", parts=response_parts))
 

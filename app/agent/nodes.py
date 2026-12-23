@@ -570,13 +570,18 @@ def execute_tools_node(state: AgentState, config: RunnableConfig) -> dict[str, A
         )
         new_records.append(record)
         tool_calls.append(record.model_dump())
-        response_parts.append(
-            types.Part.from_function_response(
+        try:
+            fr_part = types.Part.from_function_response(
                 name=tool_name,
                 response=tool_result,
                 id=fc.get("id"),
             )
-        )
+        except TypeError:
+            fr_part = types.Part.from_function_response(
+                name=tool_name,
+                response=tool_result,
+            )
+        response_parts.append(fr_part)
 
     serialized_contents.append(
         _serialize_content(types.Content(role="user", parts=response_parts))
